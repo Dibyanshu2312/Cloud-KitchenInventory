@@ -1,0 +1,202 @@
+'use client'
+
+import { ReactNode, useEffect, useState } from 'react'
+import { useRouter, usePathname } from 'next/navigation'
+import Link from 'next/link'
+import { supabase } from '@/lib/supabase/client'
+import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
+import { useTenantStore } from '@/store/tenant'
+import CreateKitchenDialog from '@/components/ui/CreateKitchenDialog'
+import {
+  LayoutDashboard, Receipt, Package, UtensilsCrossed,
+  MonitorPlay, Tag, BarChart3, Settings, LogOut,
+  ChefHat, Plus, Loader2, Store
+} from 'lucide-react'
+
+const navItems = [
+  { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+  { name: 'Orders', path: '/dashboard/orders', icon: Receipt },
+  { name: 'Inventory', path: '/dashboard/inventory', icon: Package },
+  { name: 'Dishes', path: '/dashboard/dishes', icon: UtensilsCrossed },
+  { name: 'POS', path: '/dashboard/pos', icon: MonitorPlay },
+  { name: 'Pricing', path: '/dashboard/pricing', icon: Tag },
+  { name: 'Reports', path: '/dashboard/reports', icon: BarChart3 },
+  { name: 'Settings', path: '/dashboard/settings', icon: Settings },
+  { name: 'Purchase', path: '/dashboard/Purchase', icon: Settings },
+  { name: 'Purchase History', path: '/dashboard/purchase-history', icon: Settings },
+]
+
+export default function DashboardLayout({ children }: { children: ReactNode }) {
+  const router = useRouter()
+  const pathname = usePathname()
+  
+  const [user, setUser] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [tenants, setTenants] = useState<any[]>([])
+  const [openDialog, setOpenDialog] = useState(false)
+
+  // ✅ Zustand store
+  const tenantId = useTenantStore((s) => s.tenantId)
+  const setTenantId = useTenantStore((s) => s.setTenantId)
+  const setTenantIds = useTenantStore((s) => s.setTenantIds)
+  const clearTenantContext = useTenantStore((s) => s.clearTenantContext)
+
+  useEffect(() => {
+    init()
+  }, [])
+
+  const init = async () => {
+    const { data } = await supabase.auth.getUser()
+
+    if (!data.user) {
+      router.push('/login')
+      return
+    }
+
+    setUser(data.user)
+
+    // 🔥 get tenant ids
+    const { data: tenantRows, error } = await supabase.rpc('get_my_tenant_ids')
+
+    if (error) {
+      console.error(error)
+      return
+    }
+
+    const tenantIds = tenantRows?.map((t: any) => t.tenant_id) || []
+
+    // 🔥 store tenant ids globally
+    setTenantIds(tenantIds)
+
+    if (tenantIds.length === 0) {
+      setLoading(false)
+      return
+    }
+
+    // 🔥 fetch tenant details
+    const { data: tenantData } = await supabase
+      .from('tenants')
+      .select('*')
+      .in('id', tenantIds)
+
+    setTenants(tenantData || [])
+
+    setLoading(false)
+  }
+
+  // 🔥 tenant switch
+  const handleTenantChange = (id: string) => {
+    setTenantId(id)
+    toast.success('Switched kitchen')
+    router.refresh()
+  }
+
+  // 🔥 logout
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    clearTenantContext()
+    router.push('/login')
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen">
+        <Loader2 className="h-8 w-8 animate-spin mb-3" />
+        <p className="text-sm text-gray-500">Loading kitchens...</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-screen bg-gray-50">
+
+      {/* SIDEBAR */}
+      <aside className="w-64 bg-white border-r hidden md:flex flex-col">
+        <div className="p-6 flex items-center gap-2 border-b">
+          <ChefHat className="h-5 w-5 text-primary" />
+          <h2 className="font-bold">KitchenOS</h2>
+        </div>
+
+        <nav className="p-4 space-y-2">
+          {navItems.map((item) => {
+            const Icon = item.icon
+            const active = pathname === item.path
+
+            return (
+              <Link
+                key={item.name}
+                href={item.path}
+                className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm ${
+                  active
+                    ? 'bg-black text-white'
+                    : 'text-gray-500 hover:bg-gray-100'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {item.name}
+              </Link>
+            )
+          })}
+        </nav>
+      </aside>
+
+      {/* MAIN */}
+      <main className="flex-1 flex flex-col">
+
+        {/* TOPBAR */}
+        <div className="flex justify-between items-center px-6 py-4 border-b bg-white">
+
+          {/* LEFT */}
+          <div className="flex items-center gap-3">
+
+            {/* TENANT DROPDOWN */}
+            <div className="flex items-center border rounded-md px-2">
+              <Store className="h-4 w-4 mr-2 text-gray-500" />
+              <select
+                value={tenantId || ''}
+                onChange={(e) => handleTenantChange(e.target.value)}
+                className="bg-transparent py-2 outline-none text-sm"
+              >
+                {tenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Button onClick={() => setOpenDialog(true)} size="sm">
+              <Plus className="h-4 w-4 mr-1" />
+              New Kitchen
+            </Button>
+          </div>
+
+          {/* RIGHT */}
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <p className="text-sm font-medium">Logged in</p>
+              <p className="text-xs text-gray-500">{user?.email}</p>
+            </div>
+
+            <Button variant="ghost" size="icon" onClick={handleLogout}>
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        {/* CONTENT */}
+        <div className="p-6 max-w-7xl mx-auto w-full">
+          {children}
+        </div>
+
+        {/* CREATE KITCHEN MODAL */}
+        <CreateKitchenDialog
+          open={openDialog}
+          setOpen={setOpenDialog}
+          onSuccess={() => router.refresh()}
+        />
+      </main>
+    </div>
+  )
+}
