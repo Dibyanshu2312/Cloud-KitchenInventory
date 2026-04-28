@@ -18,6 +18,7 @@ type Dish = {
 }
 
 type Channel = 'zomato' | 'swiggy' | 'direct'
+
 export default function PricingPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
 
