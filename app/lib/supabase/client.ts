@@ -12,6 +12,14 @@ const createNoopSupabaseClient = () => ({
       data: { user: null },
       error: new Error('Supabase environment variables are not configured.'),
     }),
+    signInWithPassword: async () => ({
+      data: { user: null, session: null },
+      error: new Error('Supabase environment variables are not configured.'),
+    }),
+    signUp: async () => ({
+      data: { user: null, session: null },
+      error: new Error('Supabase environment variables are not configured.'),
+    }),
     signOut: async () => ({
       error: new Error('Supabase environment variables are not configured.'),
     }),
