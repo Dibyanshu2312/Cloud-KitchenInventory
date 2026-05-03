@@ -44,6 +44,7 @@ type Item = {
   phone?: string
   supplier_name?: string
   supplier_phone?: string
+  unit:string
 }
 
 export default function PurchaseHistoryPage() {
@@ -53,9 +54,11 @@ export default function PurchaseHistoryPage() {
   const [isPageLoading, setIsPageLoading] = useState(true)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [items, setItems] = useState<Item[]>([])
+  const [error, setError] = useState<string | null>(null)
+  
 
   const getItemVendorName = (item: Item, invoice: Invoice) =>
-    item.vendor_name || item.vendor || item.supplier_name || invoice.vendor_name || '-'
+    item.vendor_name || item.vendor || item.supplier_name || invoice.vendor_name||  '-'
 
   const getItemVendorPhone = (item: Item, invoice: Invoice) =>
     item.vendor_phone || item.phone || item.supplier_phone || invoice.vendor_phone || '-'
@@ -63,11 +66,13 @@ export default function PurchaseHistoryPage() {
   // ================= FETCH INVOICES =================
   const fetchInvoices = async () => {
     const { data, error } = await supabase.rpc('get_purchase_history', {
+      
       p_tenant_id: tenantId,
     })
 
     if (error) {
       setInvoices([])
+      setError(error.message)
       return
     }
 
@@ -94,6 +99,7 @@ export default function PurchaseHistoryPage() {
     }
 
     const { data } = await supabase.rpc('get_invoice_items', {
+      p_tenant_id: tenantId,
       p_invoice: invoice,
     })
 
@@ -109,7 +115,6 @@ export default function PurchaseHistoryPage() {
         </div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Purchase History</h1>
-          <p className="text-gray-500 mt-1">View past invoices in a read-only format.</p>
         </div>
       </div>
 
@@ -141,7 +146,15 @@ export default function PurchaseHistoryPage() {
                       <Calendar className="w-3 h-3 mr-1" /> {new Date(inv.created_at).toLocaleDateString()}
                     </span>
                   </div>
-                  <p className="text-sm text-gray-500">Tap to view item-wise vendor details.</p>
+
+                  <div className="flex flex-wrap gap-3 text-[11px] text-gray-500">
+                    <span className="flex items-center">
+                      <User className="w-3 h-3 mr-1 text-gray-400" /> {inv.vendor_name || '-'}
+                    </span>
+                    <span className="flex items-center font-mono">
+                      <Smartphone className="w-3 h-3 mr-1 text-gray-400" /> {inv.vendor_phone || '-'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-4">
@@ -175,18 +188,10 @@ export default function PurchaseHistoryPage() {
                             <p className="text-[10px] text-gray-400 uppercase tracking-wider flex items-center">
                               <Package className="w-3 h-3 mr-1" /> {it.category_name || 'NO CATEGORY'}
                             </p>
-                            <div className="flex flex-wrap gap-3 text-[11px] text-gray-500">
-                              <span className="flex items-center">
-                                <User className="w-3 h-3 mr-1 text-gray-400" /> {getItemVendorName(it, inv)}
-                              </span>
-                              <span className="flex items-center font-mono">
-                                <Smartphone className="w-3 h-3 mr-1 text-gray-400" /> {getItemVendorPhone(it, inv)}
-                              </span>
-                            </div>
                           </div>
                         </TableCell>
 
-                        <TableCell className="align-top py-4 text-sm text-gray-700">{it.qty}</TableCell>
+                      <TableCell className="align-top py-4 text-sm text-gray-700">{it.qty} {it.unit}</TableCell>
 
                         <TableCell className="align-top py-4 text-sm font-semibold text-gray-800">
                           ₹{Number(it.total_price).toFixed(2)}

@@ -16,15 +16,15 @@ import {
 
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { name: 'Orders', path: '/dashboard/orders', icon: Receipt },
+  { name: 'Invoices', path: '/dashboard/orders', icon: Receipt },
   { name: 'Inventory', path: '/dashboard/inventory', icon: Package },
   { name: 'Dishes', path: '/dashboard/dishes', icon: UtensilsCrossed },
-  { name: 'POS', path: '/dashboard/pos', icon: MonitorPlay },
+  { name: 'Sales', path: '/dashboard/pos', icon: MonitorPlay },
   { name: 'Pricing', path: '/dashboard/pricing', icon: Tag },
   { name: 'Reports', path: '/dashboard/reports', icon: BarChart3 },
   { name: 'Settings', path: '/dashboard/settings', icon: Settings },
   { name: 'Purchase', path: '/dashboard/Purchase', icon: Settings },
-  { name: 'Purchase History', path: '/dashboard/purchase-history', icon: Settings },
+  { name: 'Receipts', path: '/dashboard/purchase-history', icon: Settings },
 ]
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
