@@ -121,10 +121,22 @@ export default function DishesPage() {
       if (error) throw error
       if (!recipes || recipes.length === 0) {
         toast.info('This dish has no ingredients')
+        setPreviewIngredients([])
         return
       }
 
-      setPreviewIngredients(recipes)
+      setPreviewIngredients(
+        recipes.map((item: RecipeIngredient) => {
+          const quantity = Number(item.quantity_required) || 0
+          const unitPrice = Number(item.unit_price) || 0
+          return {
+            ...item,
+            quantity_required: quantity,
+            unit_price: unitPrice,
+            ingredient_total: Number(item.ingredient_total) || quantity * unitPrice
+          }
+        })
+      )
     } catch (err: any) {
       toast.error(err?.message || 'Failed to load ingredients')
       setPreviewIngredients([])
@@ -537,8 +549,13 @@ export default function DishesPage() {
                   <select
                     value={selectedSourceDish}
                     onChange={(e) => {
-                      setSelectedSourceDish(e.target.value)
-                      loadPreviewIngredients(e.target.value)
+                      const nextValue = e.target.value
+                      setSelectedSourceDish(nextValue)
+                      if (!nextValue) {
+                        setPreviewIngredients([])
+                        return
+                      }
+                      loadPreviewIngredients(nextValue)
                     }}
                     className="w-full rounded-md border px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500"
                   >
