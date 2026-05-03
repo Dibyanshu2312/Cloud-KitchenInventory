@@ -34,6 +34,11 @@ type DishOption = {
   dish_name: string
 }
 
+type DishRow = {
+  id: string
+  name: string
+}
+
 type RecipeIngredient = {
   product_id: string
   product_name: string
@@ -82,7 +87,7 @@ export default function DishesPage() {
         .select('id,name,unit,unit_price')
         .eq('tenant_id', tenantId)
 
-      setProducts(data?.map(p => ({
+      setProducts(data?.map((p: Product) => ({
         ...p,
         unit_price: Number(p.unit_price) || 0
       })) || [])
@@ -101,7 +106,7 @@ export default function DishesPage() {
         .order('name')
       
       if (error) throw error
-      setAvailableDishes((data || []).map(d => ({
+      setAvailableDishes((data || []).map((d: DishRow) => ({
         dish_id: d.id,
         dish_name: d.name
       })))
