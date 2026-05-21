@@ -272,7 +272,7 @@ export default function InventoryPage() {
               placeholder="Search product..."
               className="md:w-64"
             />
-            <Button variant="outline">Sort</Button>
+            {/* <Button variant="outline">Sort</Button> */}
           </div>
         </div>
       </div>
