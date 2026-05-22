@@ -82,7 +82,15 @@ export default function PricingPage() {
       return
     }
 
-    setData(data || [])
+    const normalized = (data || []).map((row: Dish) => ({
+      ...row,
+      cost: Number(row.cost) || 0,
+      zomato: row.zomato === null ? null : Number(row.zomato) || 0,
+      swiggy: row.swiggy === null ? null : Number(row.swiggy) || 0,
+      direct: row.direct === null ? null : Number(row.direct) || 0,
+    }))
+
+    setData(normalized)
     setInitialLoading(false)
   }
 

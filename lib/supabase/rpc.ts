@@ -7,8 +7,8 @@ export const rpc = {
   addStock: (tenantId: string, productId: string, qty: number, totalPrice: number) =>
     supabase.rpc('add_stock', { p_tenant_id: tenantId, p_product_id: productId, p_quantity: qty, p_total_price: totalPrice }),
 
-  createOrder: (tenantId: string, channel: string, items: {dish_id: string, quantity: number}[], platformFee = 0) =>
-    supabase.rpc('create_order', { p_tenant_id: tenantId, p_channel: channel, p_items: items, p_platform_fee: platformFee }),
+  createOrder: (tenantId: string, channel: string, items: {dish_id: string, quantity: number}[], discount = 0) =>
+    supabase.rpc('create_order', { p_tenant_id: tenantId, p_channel: channel, p_items: items, p_platform_fee: discount }),
 
   getReports: (tenantId: string, start: string, end: string) =>
     supabase.rpc('get_reports', { p_tenant_id: tenantId, p_start_date: start, p_end_date: end }),

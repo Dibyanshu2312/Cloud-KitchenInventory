@@ -28,11 +28,6 @@ type Product = {
   category_name?: string
 }
 
-type Category = {
-  id: string
-  name: string
-}
-
 // 🔥 NEW: Purchase History Type
 type PurchaseLog = {
   id: string
@@ -63,14 +58,6 @@ export default function InventoryPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
 
   const [products, setProducts] = useState<Product[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-
-  const [categoryName, setCategoryName] = useState('')
-  const [name, setName] = useState('')
-  const [unit, setUnit] = useState('kg')
-  const [baseLimit, setBaseLimit] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('')
-
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [editName, setEditName] = useState('')
   const [editUnit, setEditUnit] = useState('')
@@ -148,18 +135,9 @@ export default function InventoryPage() {
     setInitialLoading(false)
   }
 
-  const fetchCategories = async () => {
-    const { data } = await supabase
-      .from('categories')
-      .select('id, name')
-      .eq('tenant_id', tenantId)
-    setCategories(data || [])
-  }
-
   useEffect(() => {
     if (tenantId) {
       fetchProducts()
-      fetchCategories()
     }
   }, [tenantId, page, query])
 
@@ -192,41 +170,6 @@ export default function InventoryPage() {
     } finally {
       setHistoryLoading(false)
     }
-  }
-
-  const handleAddCategory = async () => {
-    if (!categoryName) return toast.error('Enter category name')
-
-    const { error } = await supabase.from('categories').insert({
-      name: categoryName,
-      tenant_id: tenantId,
-    })
-
-    if (error) return toast.error(error.message)
-
-    toast.success('Category added')
-    setCategoryName('')
-    fetchCategories()
-  }
-
-  const handleAddProduct = async () => {
-    if (!name || !selectedCategory) return toast.error('Fill all fields')
-
-    const { error } = await supabase.rpc('add_product', {
-      p_tenant_id: tenantId,
-      p_name: name,
-      p_unit: unit,
-      p_base_limit: Number(baseLimit) || 0,
-      p_category_id: selectedCategory,
-    })
-
-    if (error) return toast.error(error.message)
-
-    toast.success('Product added')
-    setName('')
-    setBaseLimit('')
-    setSelectedCategory('')
-    fetchProducts()
   }
 
   const handleEdit = (p: Product) => {
@@ -274,11 +217,9 @@ export default function InventoryPage() {
             />
             {/* <Button variant="outline">Sort</Button> */}
           </div>
-        </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="min-w-0">
+      <div className="min-w-0">
           {lowStock.length > 0 && (
             <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-red-700">
               <AlertTriangle size={16} />
@@ -385,44 +326,6 @@ export default function InventoryPage() {
               </Button>
             </div>
           </div>
-        </div>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Add Category</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Input
-                placeholder="Category name"
-                value={categoryName}
-                onChange={(e) => setCategoryName(e.target.value)}
-              />
-              <Button onClick={handleAddCategory} className="w-full">Add Category</Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Add Product</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Input placeholder="Product name" value={name} onChange={(e) => setName(e.target.value)} />
-              <select
-                className="w-full rounded-md border px-3 py-2 text-sm bg-white"
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-              >
-                <option value="">Select category</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-              <Input placeholder="Unit (kg, pcs)" value={unit} onChange={(e) => setUnit(e.target.value)} />
-              <Input type="number" placeholder="Low stock limit" value={baseLimit} onChange={(e) => setBaseLimit(e.target.value)} />
-              <Button onClick={handleAddProduct} className="w-full">Add Product</Button>
-            </CardContent>
-          </Card>
         </div>
       </div>
 
