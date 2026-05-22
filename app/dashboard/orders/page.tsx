@@ -26,6 +26,10 @@ type Order = {
   net_amount: number
   status: 'completed' | 'pending' | 'refunded'
   created_at: string
+  order_date?: string | null
+  customer_name?: string | null
+  customer_phone?: string | null
+  remarks?: string | null
 }
 
 type OrderItemApi = {
@@ -110,7 +114,13 @@ export default function OrdersPage() {
     if (!query.trim()) return orders
     const q = query.toLowerCase()
     return orders.filter((o) =>
-      [o.channel, o.status, o.id].some((value) => value.toLowerCase().includes(q))
+      [
+        o.channel,
+        o.status,
+        o.id,
+        o.customer_name ?? '',
+        o.customer_phone ?? '',
+      ].some((value) => value.toLowerCase().includes(q))
     )
   }, [orders, query])
 
@@ -205,8 +215,9 @@ export default function OrdersPage() {
             <TableRow>
               <TableHead>Date</TableHead>
               <TableHead>Channel</TableHead>
+              <TableHead>Customer</TableHead>
               <TableHead className="text-right">Gross</TableHead>
-              <TableHead className="text-right">Fees</TableHead>
+              <TableHead className="text-right">Discount / Charges</TableHead>
               <TableHead className="text-right">Net</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
@@ -218,6 +229,7 @@ export default function OrdersPage() {
                 <TableRow key={idx}>
                   <TableCell><div className="h-3 w-24 animate-pulse rounded bg-slate-200" /></TableCell>
                   <TableCell><div className="h-3 w-20 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell><div className="h-3 w-28 animate-pulse rounded bg-slate-200" /></TableCell>
                   <TableCell><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
                   <TableCell><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
                   <TableCell><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
@@ -227,7 +239,7 @@ export default function OrdersPage() {
               ))
             ) : filteredOrders.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="p-10 text-center text-slate-500">
+                <TableCell colSpan={8} className="p-10 text-center text-slate-500">
                   No orders found.
                 </TableCell>
               </TableRow>
@@ -242,6 +254,16 @@ export default function OrdersPage() {
                     })}
                   </TableCell>
                   <TableCell className="capitalize">{order.channel}</TableCell>
+                  <TableCell>
+                    <div className="min-w-0">
+                      <p className="truncate text-slate-700">
+                        {order.customer_name || 'Walk-in'}
+                      </p>
+                      {order.customer_phone && (
+                        <p className="text-xs text-slate-500">{order.customer_phone}</p>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">{money(order.gross_amount)}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {money(order.platform_fee + order.additional_charges)}
@@ -298,7 +320,7 @@ export default function OrdersPage() {
                   <p className="font-semibold text-slate-900">{money(selectedOrder.gross_amount)}</p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Platform Fee</p>
+                  <p className="text-slate-500">Discount</p>
                   <p className="font-semibold text-slate-900">{money(selectedOrder.platform_fee)}</p>
                 </div>
                 <div>
@@ -308,6 +330,27 @@ export default function OrdersPage() {
                 <div>
                   <p className="text-slate-500">Net</p>
                   <p className="font-semibold text-emerald-700">{money(selectedOrder.net_amount)}</p>
+                </div>
+              </div>
+
+              <div className="grid gap-3 border-b p-6 text-sm md:grid-cols-3">
+                <div>
+                  <p className="text-slate-500">Customer</p>
+                  <p className="font-semibold text-slate-900">
+                    {selectedOrder.customer_name || 'Walk-in'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Phone</p>
+                  <p className="font-semibold text-slate-900">
+                    {selectedOrder.customer_phone || '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Remarks</p>
+                  <p className="font-semibold text-slate-900">
+                    {selectedOrder.remarks || '—'}
+                  </p>
                 </div>
               </div>
 

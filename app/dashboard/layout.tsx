@@ -14,18 +14,45 @@ import {
   ChefHat, Plus, Loader2, Store
 } from 'lucide-react'
 
-const navItems = [
-  { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { name: 'Invoices', path: '/dashboard/orders', icon: Receipt },
-  { name: 'Inventory', path: '/dashboard/inventory', icon: Package },
-  { name: 'Dishes', path: '/dashboard/dishes', icon: UtensilsCrossed },
-  { name: 'Sales', path: '/dashboard/pos', icon: MonitorPlay },
-  { name: 'Pricing', path: '/dashboard/pricing', icon: Tag },
-  { name: 'Reports', path: '/dashboard/reports', icon: BarChart3 },
-  { name: 'Settings', path: '/dashboard/settings', icon: Settings },
-  { name: 'Purchase', path: '/dashboard/Purchase', icon: Settings },
-  { name: 'Receipts', path: '/dashboard/purchase-history', icon: Settings },
+const navSections = [
+  {
+    title: 'Overview',
+    items: [
+      { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    ],
+  },
+  {
+    title: 'Sales',
+    items: [
+      { name: 'Invoices', path: '/dashboard/orders', icon: Receipt },
+      { name: 'Sales', path: '/dashboard/pos', icon: MonitorPlay },
+    ],
+  },
+  {
+    title: 'Inventory',
+    items: [
+      { name: 'Inventory', path: '/dashboard/inventory', icon: Package },
+      { name: 'Dishes', path: '/dashboard/dishes', icon: UtensilsCrossed },
+      { name: 'Purchase', path: '/dashboard/Purchase', icon: Package },
+      { name: 'Receipts', path: '/dashboard/purchase-history', icon: Receipt },
+    ],
+  },
+  {
+    title: 'Finance',
+    items: [
+      { name: 'Pricing', path: '/dashboard/pricing', icon: Tag },
+      { name: 'Expenses', path: '/dashboard/expenses', icon: Receipt },
+    ],
+  },
+  {
+    title: 'Insights',
+    items: [
+      { name: 'Reports', path: '/dashboard/reports', icon: BarChart3 },
+      { name: 'Settings', path: '/dashboard/settings', icon: Settings },
+    ],
+  },
 ]
+
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -36,6 +63,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const [tenants, setTenants] = useState<any[]>([])
   const [openDialog, setOpenDialog] = useState(false)
 
+
+  
   // ✅ Zustand store
   const tenantId = useTenantStore((s) => s.tenantId)
   const setTenantId = useTenantStore((s) => s.setTenantId)
@@ -118,26 +147,35 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           <h2 className="font-bold">KitchenOS</h2>
         </div>
 
-        <nav className="p-4 space-y-2">
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const active = pathname === item.path
+        <nav className="p-4">
+          {navSections.map((section) => (
+            <div key={section.title} className="mb-4">
+              <p className="px-3 pb-2 text-[11px] font-semibold tracking-widest text-gray-400 uppercase">
+                {section.title}
+              </p>
+              <div className="space-y-2">
+                {section.items.map((item) => {
+                  const Icon = item.icon
+                  const active = pathname === item.path
 
-            return (
-              <Link
-                key={item.name}
-                href={item.path}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm ${
-                  active
-                    ? 'bg-black text-white'
-                    : 'text-gray-500 hover:bg-gray-100'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {item.name}
-              </Link>
-            )
-          })}
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.path}
+                      className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm ${
+                        active
+                          ? 'bg-black text-white'
+                          : 'text-gray-500 hover:bg-gray-100'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {item.name}
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
       </aside>
 

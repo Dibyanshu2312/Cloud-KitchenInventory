@@ -72,9 +72,15 @@ export default function PosPage() {
   const [isLoading, setIsLoading] = useState(true)
 
   const [cart, setCart] = useState<CartItem[]>([])
-  const [platformFee, setPlatformFee] = useState('')
+  const [discount, setDiscount] = useState('')
   const [additionalCharges, setAdditionalCharges] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [remarks, setRemarks] = useState('')
 
   const [breakdownOpen, setBreakdownOpen] = useState(false)
   const [breakdownLoading, setBreakdownLoading] = useState(false)
@@ -112,7 +118,7 @@ export default function PosPage() {
 
   useEffect(() => {
     setCart([])
-    setPlatformFee('')
+    setDiscount('')
     setAdditionalCharges('')
   }, [channel])
 
@@ -170,9 +176,9 @@ export default function PosPage() {
     [cart]
   )
 
-  const platformFeeValue = Number(platformFee) || 0
+  const discountValue = Number(discount) || 0
   const additionalChargesValue = Number(additionalCharges) || 0
-  const netAmount = grossAmount - platformFeeValue + additionalChargesValue
+  const netAmount = grossAmount - discountValue + additionalChargesValue
 
   const openBreakdown = async (dish: MenuDish) => {
     setBreakdownOpen(true)
@@ -212,6 +218,7 @@ export default function PosPage() {
   const handleSaveOrder = async () => {
     if (!tenantId) return toast.error('Select kitchen first')
     if (cart.length === 0) return toast.error('Add at least one dish')
+    if (!orderDate) return toast.error('Select a date')
 
     setIsSaving(true)
     try {
@@ -219,21 +226,38 @@ export default function PosPage() {
         p_tenant_id: tenantId,
         p_channel: channel,
         p_items: cart.map((i) => ({ dish_id: i.dish_id, quantity: i.quantity })),
-        p_platform_fee: platformFeeValue,
+        p_platform_fee: discountValue,
         p_additional_charges: additionalChargesValue,
+        p_order_date: orderDate,
+        p_customer_name: customerName.trim() || null,
+        p_customer_phone: customerPhone.trim() || null,
+        p_remarks: remarks.trim() || null,
       })
 
       if (error) throw error
 
       toast.success('Order saved')
       setCart([])
-      setPlatformFee('')
+      setDiscount('')
       setAdditionalCharges('')
+      setCheckoutOpen(false)
+      setOrderDate(new Date().toISOString().slice(0, 10))
+      setCustomerName('')
+      setCustomerPhone('')
+      setRemarks('')
     } catch (err: any) {
       toast.error(err?.message || 'Failed to save order')
     } finally {
       setIsSaving(false)
     }
+  }
+
+  const openCheckout = () => {
+    if (cart.length === 0) {
+      toast.error('Add at least one dish')
+      return
+    }
+    setCheckoutOpen(true)
   }
 
   return (
@@ -392,23 +416,25 @@ export default function PosPage() {
                   <span className="font-medium text-slate-900">{money(grossAmount)}</span>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs text-slate-500">Platform fee</label>
+                  <label className="text-xs text-slate-500">Discount (optional)</label>
                   <Input
                     type="number"
                     min="0"
                     step="0.01"
-                    value={platformFee}
-                    onChange={(e) => setPlatformFee(e.target.value)}
+                    value={discount}
+                    onChange={(e) => setDiscount(e.target.value)}
+                    placeholder="0"
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs text-slate-500">Additional charges</label>
+                  <label className="text-xs text-slate-500">Additional charges (optional)</label>
                   <Input
                     type="number"
                     min="0"
                     step="0.01"
                     value={additionalCharges}
                     onChange={(e) => setAdditionalCharges(e.target.value)}
+                    placeholder="0"
                   />
                 </div>
                 <div className="flex items-center justify-between text-base">
@@ -419,21 +445,100 @@ export default function PosPage() {
 
               <Button
                 className="w-full"
-                onClick={handleSaveOrder}
-                disabled={cart.length === 0 || isSaving}
+                onClick={openCheckout}
+                disabled={cart.length === 0}
               >
-                {isSaving ? (
-                  <span className="flex items-center gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Saving
-                  </span>
-                ) : (
-                  'Save Order'
-                )}
+                New Sale / Bill
               </Button>
             </CardContent>
           </Card>
         </div>
       </div>
+
+      {checkoutOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setCheckoutOpen(false)}
+        >
+          <Card
+            className="w-full max-w-3xl flex flex-col animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <CardHeader className="border-b bg-linear-to-r from-slate-50 to-white">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-xl">New Sale / Bill</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Capture customer details and remarks.</p>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setCheckoutOpen(false)}>
+                  <XCircle className="w-5 h-5 text-slate-500" />
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-6 space-y-5">
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="space-y-2">
+                  <label className="text-xs text-slate-500">Customer name (optional)</label>
+                  <Input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="e.g. Akash Sharma"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs text-slate-500">Phone number (optional)</label>
+                  <Input
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    placeholder="e.g. 9876543210"
+                    type="tel"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs text-slate-500">Date</label>
+                  <Input
+                    value={orderDate}
+                    onChange={(e) => setOrderDate(e.target.value)}
+                    type="date"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs text-slate-500">Remarks</label>
+                <textarea
+                  className="min-h-[90px] w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+                  placeholder="Add any notes for this bill"
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                />
+              </div>
+            </CardContent>
+
+            <div className="flex items-center justify-between border-t px-6 py-4">
+              <div>
+                <p className="text-xs text-slate-500">Total</p>
+                <p className="text-lg font-semibold text-slate-900">{money(netAmount)}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" onClick={() => setCheckoutOpen(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleSaveOrder} disabled={isSaving || !orderDate}>
+                  {isSaving ? (
+                    <span className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Saving
+                    </span>
+                  ) : (
+                    'Record Sale'
+                  )}
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {breakdownOpen && (
         <div
