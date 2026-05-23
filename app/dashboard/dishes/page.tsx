@@ -92,6 +92,71 @@ export default function DishesPage() {
     direct: '',
   })
 
+  // Persist dish form as draft while modal is open. Mirrors to server when available.
+  useEffect(() => {
+    if (!tenantId) return
+    if (!dishModalOpen) return
+    // If editing existing dish, prefer server-loaded content (openEditModal handles it)
+    if (editingDish) return
+
+    const key = `dishes-draft:${tenantId}`
+    try {
+      const raw = sessionStorage.getItem(key)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        setDishName(parsed.dishName || '')
+        setIngredients(parsed.ingredients || [{ product_id: '', qty: '', price: 0, unit: '' }])
+        setPrices(parsed.prices || { zomato: '', swiggy: '', direct: '' })
+        setChannelActive(parsed.channelActive || { zomato: true, swiggy: true, direct: true })
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    ;(async () => {
+      try {
+        const { data, error } = await supabase
+          .from('dishes_drafts')
+          .select('payload')
+          .eq('tenant_id', tenantId)
+          .limit(1)
+        if (!error && data && data.length > 0) {
+          const payload = data[0].payload
+          if (payload) {
+            setDishName(payload.dishName || '')
+            setIngredients(payload.ingredients || [{ product_id: '', qty: '', price: 0, unit: '' }])
+            setPrices(payload.prices || { zomato: '', swiggy: '', direct: '' })
+            setChannelActive(payload.channelActive || { zomato: true, swiggy: true, direct: true })
+          }
+        }
+      } catch (e) {
+        // noop
+      }
+    })()
+  }, [tenantId, dishModalOpen, editingDish])
+
+  useEffect(() => {
+    if (!tenantId) return
+    if (!dishModalOpen) return
+    if (editingDish) return
+
+    const key = `dishes-draft:${tenantId}`
+    const payload = { dishName, ingredients, prices, channelActive }
+    try {
+      sessionStorage.setItem(key, JSON.stringify(payload))
+    } catch (e) {
+      // ignore
+    }
+
+    ;(async () => {
+      try {
+        await supabase.from('dishes_drafts').upsert({ tenant_id: tenantId, payload })
+      } catch (e) {
+        // ignore
+      }
+    })()
+  }, [tenantId, dishModalOpen, editingDish, dishName, ingredients, prices, channelActive])
+
   // 🔥 COPY INGREDIENTS MODAL STATE
   const [showCopyModal, setShowCopyModal] = useState(false)
   const [availableDishes, setAvailableDishes] = useState<DishOption[]>([])
@@ -452,65 +517,63 @@ export default function DishesPage() {
       </div>
 
       <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b bg-slate-50 text-left">
-              <tr>
-                <th className="px-4 py-3 text-slate-500">Dish</th>
-                <th className="px-4 py-3 text-right text-slate-500">Cost</th>
-                <th className="px-4 py-3 text-slate-500">Channels</th>
-                <th className="px-4 py-3 text-right text-slate-500">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {listLoading ? (
-                [...Array(6)].map((_, idx) => (
-                  <tr key={idx} className="border-b">
-                    <td className="px-4 py-4"><div className="h-3 w-36 animate-pulse rounded bg-slate-200" /></td>
-                    <td className="px-4 py-4"><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></td>
-                    <td className="px-4 py-4"><div className="h-3 w-48 animate-pulse rounded bg-slate-200" /></td>
-                    <td className="px-4 py-4"><div className="ml-auto h-7 w-8 animate-pulse rounded bg-slate-200" /></td>
-                  </tr>
-                ))
-              ) : filteredDishes.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                    No dishes found.
-                  </td>
-                </tr>
-              ) : (
-                filteredDishes.map((dish) => (
-                  <tr key={dish.dish_id} className="border-b last:border-0">
-                    <td className="px-4 py-4 font-medium text-slate-900">
-                      {dish.dish_name}
-                    </td>
-                    <td className="px-4 py-4 text-right font-mono text-slate-700">
-                      ₹ {dish.cost.toFixed(2)}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex flex-wrap gap-2">
-                        <Badge variant={dish.zomato_active ? 'default' : 'secondary'}>
-                          Zomato {dish.zomato_active ? 'Active' : 'Inactive'}
-                        </Badge>
-                        <Badge variant={dish.swiggy_active ? 'default' : 'secondary'}>
-                          Swiggy {dish.swiggy_active ? 'Active' : 'Inactive'}
-                        </Badge>
-                        <Badge variant={dish.direct_active ? 'default' : 'secondary'}>
-                          Personal {dish.direct_active ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </div>
-                    </td>
-                    <td className="px-4 py-4 text-right">
-                      <Button variant="ghost" size="icon" onClick={() => openEditModal(dish)}>
-                        <PencilLine className="w-4 h-4" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <Table className="w-full text-sm">
+          <TableHeader className="border-b bg-slate-50 text-left">
+            <TableRow>
+              <TableHead className="px-4 py-3 text-slate-500">Dish</TableHead>
+              <TableHead className="px-4 py-3 text-right text-slate-500">Cost</TableHead>
+              <TableHead className="px-4 py-3 text-slate-500">Channels</TableHead>
+              <TableHead className="px-4 py-3 text-right text-slate-500">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {listLoading ? (
+              [...Array(6)].map((_, idx) => (
+                <TableRow key={idx} className="border-b">
+                  <TableCell className="px-4 py-4"><div className="h-3 w-36 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="px-4 py-4"><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="px-4 py-4"><div className="h-3 w-48 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="px-4 py-4"><div className="ml-auto h-7 w-8 animate-pulse rounded bg-slate-200" /></TableCell>
+                </TableRow>
+              ))
+            ) : filteredDishes.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={4} className="px-4 py-8 text-center text-slate-500">
+                  No dishes found.
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredDishes.map((dish) => (
+                <TableRow key={dish.dish_id} className="border-b last:border-0">
+                  <TableCell className="px-4 py-4 font-medium text-slate-900">
+                    {dish.dish_name}
+                  </TableCell>
+                  <TableCell className="px-4 py-4 text-right font-mono text-slate-700">
+                    ₹ {dish.cost.toFixed(2)}
+                  </TableCell>
+                  <TableCell className="px-4 py-4">
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant={dish.zomato_active ? 'default' : 'secondary'}>
+                        Zomato {dish.zomato_active ? 'Active' : 'Inactive'}
+                      </Badge>
+                      <Badge variant={dish.swiggy_active ? 'default' : 'secondary'}>
+                        Swiggy {dish.swiggy_active ? 'Active' : 'Inactive'}
+                      </Badge>
+                      <Badge variant={dish.direct_active ? 'default' : 'secondary'}>
+                        Personal {dish.direct_active ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-4 py-4 text-right">
+                    <Button variant="ghost" size="icon" onClick={() => openEditModal(dish)}>
+                      <PencilLine className="w-4 h-4" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
       </div>
 
       {dishModalOpen && (
@@ -522,7 +585,7 @@ export default function DishesPage() {
             className="bg-white rounded-2xl shadow-2xl max-w-6xl w-full max-h-[90vh] flex flex-col animate-in fade-in zoom-in duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-6 border-b bg-gradient-to-r from-emerald-50 to-white flex-shrink-0">
+            <div className="p-6 border-b bg-linear-to-r from-emerald-50 to-white shrink-0">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">
@@ -576,8 +639,8 @@ export default function DishesPage() {
                     </CardHeader>
 
                     <CardContent className="overflow-hidden">
-                      <div className="max-h-[400px] overflow-y-auto overflow-x-hidden">
-                        <Table className="min-w-[600px]">
+                      <div className="max-h-100 overflow-y-auto overflow-x-hidden">
+                        <Table className="min-w-150">
                           <TableHeader>
                             <TableRow>
                               <TableHead className="w-[45%]">Product</TableHead>
@@ -587,7 +650,7 @@ export default function DishesPage() {
                             </TableRow>
                           </TableHeader>
 
-                          <TableBody className={`relative transition-all duration-200 ${activeDropdown !== null ? 'pb-[200px]' : 'pb-0'}`}>
+                          <TableBody className={`relative transition-all duration-200 ${activeDropdown !== null ? 'pb-50' : 'pb-0'}`}>
                             {ingredients.map((ing, i) => {
                               const filteredProducts = products.filter(p =>
                                 p.name.toLowerCase().includes((searchMap[i] || '').toLowerCase())
@@ -643,7 +706,7 @@ export default function DishesPage() {
                                       />
 
                                       {activeDropdown === i && (
-                                        <div className="absolute z-[100] w-full bg-popover border rounded-md shadow-lg mt-1 max-h-48 overflow-y-auto">
+                                        <div className="absolute z-100 w-full bg-popover border rounded-md shadow-lg mt-1 max-h-48 overflow-y-auto">
                                           {filteredProducts.map((p, idx) => (
                                             <div
                                               key={p.id}
@@ -687,7 +750,7 @@ export default function DishesPage() {
                                         }}
                                       />
                                       {ing.unit && (
-                                        <span className="text-sm text-muted-foreground whitespace-nowrap min-w-[2rem]">
+                                        <span className="text-sm text-muted-foreground whitespace-nowrap min-w-8">
                                           {ing.unit}
                                         </span>
                                       )}
@@ -797,7 +860,7 @@ export default function DishesPage() {
               </div>
             </div>
 
-            <div className="p-6 border-t bg-gray-50 flex justify-end gap-3 flex-shrink-0">
+            <div className="p-6 border-t bg-gray-50 flex justify-end gap-3 shrink-0">
               <Button variant="outline" onClick={closeDishModal} disabled={savingDish}>
                 Cancel
               </Button>
@@ -821,7 +884,7 @@ export default function DishesPage() {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-6 border-b bg-gradient-to-r from-emerald-50 to-white flex-shrink-0">
+            <div className="p-6 border-b bg-linear-to-r from-emerald-50 to-white shrink-0">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">Copy Ingredients</h2>
@@ -981,7 +1044,7 @@ export default function DishesPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="p-6 border-t bg-gray-50 flex justify-end gap-3 flex-shrink-0">
+            <div className="p-6 border-t bg-gray-50 flex justify-end gap-3 shrink-0">
               <Button variant="outline" onClick={() => { setShowCopyModal(false); setSelectedSourceDish(''); setPreviewIngredients([]); }} disabled={isApplying}>
                 Cancel
               </Button>

@@ -182,7 +182,7 @@ export default function PurchaseHistoryPage() {
                   <TableBody className="bg-white">
                     {items.map((it, i) => (
                       <TableRow key={`${inv.invoice_no}-${i}`} className="border-b last:border-0">
-                        <TableCell className="py-4 align-top min-w-[280px]">
+                        <TableCell className="py-4 align-top min-w-70">
                           <div className="space-y-2">
                             <p className="text-sm font-medium text-gray-900">{it.product_name}</p>
                             <p className="text-[10px] text-gray-400 uppercase tracking-wider flex items-center">

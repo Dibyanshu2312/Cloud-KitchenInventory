@@ -6,8 +6,11 @@ import { useTenantStore } from '@/store/tenant'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 import { Calendar, Download, FileDown, Loader2, Sparkles } from 'lucide-react'
+import DatePicker, { DateRangePicker } from '@/components/ui/date-picker'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 
 type OrderRow = {
   id: string
@@ -161,6 +164,9 @@ export default function ReportsPage() {
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
   const [rows, setRows] = useState<ReportRow[]>([])
+  const [activeTab, setActiveTab] = useState<'daily' | 'payouts'>('daily')
+  const [payoutHistory, setPayoutHistory] = useState<PayoutRow[]>([])
+  const [isLoadingPayouts, setIsLoadingPayouts] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [page, setPage] = useState(1)
@@ -367,19 +373,43 @@ export default function ReportsPage() {
     return data
   }, [rows, totals, profit, profitPct])
 
-  const handleExportExcel = async () => {
+  const handleExportCsv = async () => {
     if (exportRows.length === 0) return toast.error('No data to export')
     setIsExporting(true)
     try {
-      const xlsx = await import('xlsx')
-      const worksheet = xlsx.utils.json_to_sheet(exportRows)
-      const workbook = xlsx.utils.book_new()
-      xlsx.utils.book_append_sheet(workbook, worksheet, 'Daily Report')
+      const headers = ['Date', 'Expenses', 'Total Cost', 'Sales Expected', 'Purchases', 'Payouts Received']
+      const csvEscape = (value: unknown) => {
+        const text = String(value ?? '')
+        const escaped = text.replace(/"/g, '""')
+        return `"${escaped}"`
+      }
+
+      const lines = [
+        headers.join(','),
+        ...exportRows.map((row) => [
+          csvEscape(row.Date),
+          csvEscape(row.Expenses),
+          csvEscape(row['Total Cost']),
+          csvEscape(row['Sales Expected']),
+          csvEscape(row.Purchases),
+          csvEscape(row['Payouts Received']),
+        ].join(',')),
+      ]
+
+      const csv = lines.join('\n')
       const startIso = toIsoDate(startDate) || 'start'
       const endIso = toIsoDate(endDate) || 'end'
-      xlsx.writeFile(workbook, `report-${startIso}-to-${endIso}.xlsx`)
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `report-${startIso}-to-${endIso}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to export Excel')
+      toast.error(error?.message || 'Failed to export CSV')
     } finally {
       setIsExporting(false)
     }
@@ -419,6 +449,34 @@ export default function ReportsPage() {
     }
   }
 
+  useEffect(() => {
+    if (activeTab !== 'payouts') return
+    const fetchPayoutHistory = async () => {
+      if (!tenantId) return
+      const startIso = toIsoDate(startDate) || ''
+      const endIso = toIsoDate(endDate) || ''
+      setIsLoadingPayouts(true)
+      try {
+        const { data, error } = await supabase
+          .from('payouts')
+          .select('id, channel, start_date, end_date, received_amount, status, created_at')
+          .eq('tenant_id', tenantId)
+          .gte('end_date', startIso)
+          .lte('end_date', endIso)
+
+        if (error) throw error
+        setPayoutHistory((data || []) as PayoutRow[])
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to load payout history')
+        setPayoutHistory([])
+      } finally {
+        setIsLoadingPayouts(false)
+      }
+    }
+
+    fetchPayoutHistory()
+  }, [tenantId, startDate, endDate, activeTab])
+
   return (
     <div
       className="relative mx-auto max-w-7xl p-6"
@@ -426,6 +484,7 @@ export default function ReportsPage() {
     >
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,#fef3c7_0%,#f8fafc_45%,#ffffff_100%)]" />
 
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'daily' | 'payouts')}>
       <Card className="mb-6 border border-slate-200/60 bg-white/90 shadow-[0_25px_60px_-50px_rgba(15,23,42,0.45)]">
         <CardHeader className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
@@ -437,84 +496,42 @@ export default function ReportsPage() {
               Track sales, sold cost, purchases, and payouts in one view.
             </p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2">
-              <button
-                type="button"
-                onClick={() => openPicker('report-start')}
-                className="text-slate-400 hover:text-slate-600"
-                aria-label="Pick start date"
-              >
-                <Calendar className="h-4 w-4" />
-              </button>
-              <Input
-                type="text"
-                placeholder="dd/mm/yy"
-                value={startDate}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(e.target.value, todayDate)
-                  setStartDate(nextValue)
-                }}
-                className="h-8 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
-              />
-              <input
-                ref={(el) => {
-                  pickerRefs.current['report-start'] = el
-                }}
-                type="date"
-                className="absolute left-0 top-0 h-0 w-0 opacity-0"
-                value={toIsoDate(startDate) || ''}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(formatFromIso(e.target.value), todayDate)
-                  setStartDate(nextValue)
-                }}
-              />
-              <span className="text-slate-300">→</span>
-              <button
-                type="button"
-                onClick={() => openPicker('report-end')}
-                className="text-slate-400 hover:text-slate-600"
-                aria-label="Pick end date"
-              >
-                <Calendar className="h-4 w-4" />
-              </button>
-              <Input
-                type="text"
-                placeholder="dd/mm/yy"
-                value={endDate}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(e.target.value, todayDate)
-                  setEndDate(nextValue)
-                }}
-                className="h-8 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
-              />
-              <input
-                ref={(el) => {
-                  pickerRefs.current['report-end'] = el
-                }}
-                type="date"
-                className="absolute left-0 top-0 h-0 w-0 opacity-0"
-                value={toIsoDate(endDate) || ''}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(formatFromIso(e.target.value), todayDate)
-                  setEndDate(nextValue)
-                }}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={handleExportExcel} disabled={isExporting}>
-                <FileDown className="mr-2 h-4 w-4" /> Excel
-              </Button>
-              <Button variant="outline" onClick={handleExportPdf} disabled={isExporting}>
-                <Download className="mr-2 h-4 w-4" /> PDF
-              </Button>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <TabsList>
+              <TabsTrigger value="daily">Daily</TabsTrigger>
+              <TabsTrigger value="payouts">Payout History</TabsTrigger>
+            </TabsList>
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2">
+                <DateRangePicker
+                  fromIso={toIsoDate(startDate)}
+                  toIso={toIsoDate(endDate)}
+                  onChange={(fromIso, toIso) => {
+                    const start = fromIso ? formatFromIso(fromIso) : ''
+                    const end = toIso ? formatFromIso(toIso) : ''
+                    setStartDate(start)
+                    setEndDate(end)
+                  }}
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={handleExportCsv} disabled={isExporting}>
+                  <FileDown className="mr-2 h-4 w-4" /> CSV
+                </Button>
+                <Button variant="outline" onClick={handleExportPdf} disabled={isExporting}>
+                  <Download className="mr-2 h-4 w-4" /> PDF
+                </Button>
+              </div>
             </div>
           </div>
         </CardHeader>
       </Card>
 
       <Card className="border border-slate-200/60 bg-white/90">
-        <CardContent className="p-0">
+          <TabsContent value="daily">
+            <CardContent className="p-0">
           <div className="grid grid-cols-[150px_1fr_1fr_1fr_1fr_1fr] gap-0 border-b border-slate-200 text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
             <div className="px-5 py-4">Days</div>
             <div className="px-5 py-4">Expenses</div>
@@ -546,8 +563,81 @@ export default function ReportsPage() {
               ))}
             </div>
           )}
-        </CardContent>
+            </CardContent>
+          </TabsContent>
+
+          <TabsContent value="payouts">
+            <CardContent className="p-0">
+              {isLoadingPayouts ? (
+                <div className="p-6 text-center text-sm text-slate-500">
+                  <Loader2 className="mx-auto mb-3 h-5 w-5 animate-spin" /> Loading payout history...
+                </div>
+              ) : payoutHistory.length === 0 ? (
+                <div className="p-6 text-center text-sm text-slate-500">No payouts found for the selected range.</div>
+              ) : (
+                <div>
+                  <Table className="text-sm">
+                    <TableHeader className="text-xs text-slate-400">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="px-5 py-3 text-left">Channel</TableHead>
+                        <TableHead className="px-5 py-3 text-left">Payout Date</TableHead>
+                        <TableHead className="px-5 py-3 text-right">Received</TableHead>
+                        <TableHead className="px-5 py-3 text-left">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {payoutHistory.map((p: any) => (
+                        <TableRow key={p.id} className="border-t">
+                          <TableCell className="px-5 py-3">{p.channel}</TableCell>
+                          <TableCell className="px-5 py-3">{formatFromIso(p.end_date)}</TableCell>
+                          <TableCell className="px-5 py-3 text-right">{moneyOrNil(Number(p.received_amount || 0))}</TableCell>
+                          <TableCell className="px-5 py-3">{p.status || '-'}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <div className="p-4">
+                    <Button
+                      variant="outline"
+                      onClick={async () => {
+                        if (payoutHistory.length === 0) return toast.error('No data to export')
+                        setIsExporting(true)
+                        try {
+                          const headers = ['Channel', 'Payout Date', 'Received', 'Status']
+                          const lines = [headers.join(',')].concat(
+                            payoutHistory.map((p: any) => [
+                              `"${String(p.channel || '')}"`,
+                              `"${formatFromIso(p.end_date) || ''}"`,
+                              `"${String(p.received_amount || '')}"`,
+                              `"${String(p.status || '')}"`,
+                            ].join(','))
+                          )
+                          const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.setAttribute('download', `payouts-${toIsoDate(startDate)||'start'}-to-${toIsoDate(endDate)||'end'}.csv`)
+                          document.body.appendChild(a)
+                          a.click()
+                          document.body.removeChild(a)
+                          URL.revokeObjectURL(url)
+                        } catch (err: any) {
+                          toast.error(err?.message || 'Failed to export payouts')
+                        } finally {
+                          setIsExporting(false)
+                        }
+                      }}
+                      disabled={isExporting}
+                    >
+                      Export Payouts CSV
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </TabsContent>
       </Card>
+      </Tabs>
 
       {rows.length > pageSize && (
         <div className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">

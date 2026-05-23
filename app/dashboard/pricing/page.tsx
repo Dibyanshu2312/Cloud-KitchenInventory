@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase/client'
 import { useTenantStore } from '@/store/tenant'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 import { Info, XCircle, Package, Loader2 } from 'lucide-react'
 
@@ -21,7 +22,6 @@ type Channel = 'zomato' | 'swiggy' | 'direct'
 
 type ValidationMap = Record<string, Partial<Record<Channel, string | null>>>
 
-// 🔥 NEW: Breakdown types
 type IngredientDetail = {
   product_name: string
   quantity_required: number
@@ -65,16 +65,12 @@ export default function PricingPage() {
   const [validationMap, setValidationMap] = useState<ValidationMap>({})
   const [query, setQuery] = useState('')
   const [initialLoading, setInitialLoading] = useState(true)
-
-  // 🔥 Breakdown state
   const [breakdown, setBreakdown] = useState<DishBreakdown | null>(null)
   const [isBreakdownLoading, setIsBreakdownLoading] = useState(false)
 
   const fetchData = async () => {
     setInitialLoading(true)
-    const { data, error } = await supabase.rpc('get_dishes', {
-      p_tenant_id: tenantId,
-    })
+    const { data, error } = await supabase.rpc('get_dishes', { p_tenant_id: tenantId })
 
     if (error) {
       toast.error(error.message)
@@ -98,7 +94,6 @@ export default function PricingPage() {
     if (tenantId) fetchData()
   }, [tenantId])
 
-  // 🔥 Close modal on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setBreakdown(null)
@@ -207,7 +202,6 @@ export default function PricingPage() {
     }
   }
 
-  // 🔥 Fetch breakdown data
   const fetchBreakdown = async (dishId: string, dishName: string) => {
     setIsBreakdownLoading(true)
     try {
@@ -231,7 +225,6 @@ export default function PricingPage() {
 
   return (
     <div className="mx-auto max-w-7xl p-6 relative">
-      {/* HEADER */}
       <div className="mb-6 rounded-2xl border border-amber-100 bg-amber-50/70 shadow-sm">
         <div className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
           <div>
@@ -250,38 +243,37 @@ export default function PricingPage() {
         </div>
       </div>
 
-      {/* TABLE */}
       <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 border-b bg-white/95 backdrop-blur">
-            <tr className="text-left">
-              <th className="p-3 text-slate-500">Dish</th>
-              <th className="p-3 text-right text-slate-500">Cost</th>
-              <th className="p-3 text-center text-slate-500">Zomato</th>
-              <th className="p-3 text-center text-slate-500">Swiggy</th>
-              <th className="p-3 text-center text-slate-500">Personal</th>
-              <th className="p-3 text-center text-slate-500">Edit</th>
-            </tr>
-          </thead>
+        <Table className="w-full text-sm">
+          <TableHeader className="sticky top-0 z-10 border-b bg-white/95 backdrop-blur">
+            <TableRow className="text-left">
+              <TableHead className="p-3 text-slate-500">Dish</TableHead>
+              <TableHead className="p-3 text-right text-slate-500">Cost</TableHead>
+              <TableHead className="p-3 text-center text-slate-500">Zomato</TableHead>
+              <TableHead className="p-3 text-center text-slate-500">Swiggy</TableHead>
+              <TableHead className="p-3 text-center text-slate-500">Personal</TableHead>
+              <TableHead className="p-3 text-center text-slate-500">Edit</TableHead>
+            </TableRow>
+          </TableHeader>
 
-          <tbody>
+          <TableBody>
             {initialLoading ? (
               [...Array(6)].map((_, idx) => (
-                <tr key={idx} className="border-b">
-                  <td className="p-3"><div className="h-3 w-32 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="p-3"><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="p-3"><div className="mx-auto h-3 w-20 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="p-3"><div className="mx-auto h-3 w-20 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="p-3"><div className="mx-auto h-3 w-20 animate-pulse rounded bg-slate-200" /></td>
-                  <td className="p-3"><div className="mx-auto h-7 w-20 animate-pulse rounded bg-slate-200" /></td>
-                </tr>
+                <TableRow key={idx} className="border-b">
+                  <TableCell className="p-3"><div className="h-3 w-32 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="p-3"><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="p-3"><div className="mx-auto h-3 w-20 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="p-3"><div className="mx-auto h-3 w-20 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="p-3"><div className="mx-auto h-3 w-20 animate-pulse rounded bg-slate-200" /></TableCell>
+                  <TableCell className="p-3"><div className="mx-auto h-7 w-20 animate-pulse rounded bg-slate-200" /></TableCell>
+                </TableRow>
               ))
             ) : filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="p-10 text-center text-slate-500">
+              <TableRow>
+                <TableCell colSpan={6} className="p-10 text-center text-slate-500">
                   No dishes match your search.
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ) : (
               filtered.map((d, i) => {
                 const isEditing = editingIndex === i
@@ -289,25 +281,19 @@ export default function PricingPage() {
                 const isSaving = !!rowSaving[d.dish_id]
 
                 return (
-                  <tr
-                    key={d.dish_id}
-                    className={`border-b transition ${isEditing ? 'bg-amber-50/60' : ''}`}
-                  >
-                    <td className="p-3 font-medium text-slate-900">
+                  <TableRow key={d.dish_id} className={`border-b transition ${isEditing ? 'bg-amber-50/60' : ''}`}>
+                    <TableCell className="p-3 font-medium text-slate-900">
                       {d.dish_name}
                       {isDirty && (
                         <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-700">
                           Edited
                         </span>
                       )}
-                    </td>
+                    </TableCell>
 
-                    {/* 🔥 MODIFIED: Cost cell with breakdown button */}
-                    <td className="p-3 text-right">
+                    <TableCell className="p-3 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <span className="font-medium text-slate-700 tabular-nums">
-                          {money(d.cost)}
-                        </span>
+                        <span className="font-medium text-slate-700 tabular-nums">{money(d.cost)}</span>
                         <button
                           onClick={() => fetchBreakdown(d.dish_id, d.dish_name)}
                           className="p-1 hover:bg-slate-100 rounded-md transition-colors group"
@@ -316,12 +302,12 @@ export default function PricingPage() {
                           <Info className="w-4 h-4 text-slate-400 group-hover:text-slate-600" />
                         </button>
                       </div>
-                    </td>
+                    </TableCell>
 
                     {(['zomato', 'swiggy', 'direct'] as Channel[]).map((ch) => {
                       const message = validationMap[d.dish_id]?.[ch] || null
                       return (
-                        <td key={ch} className="p-3 text-center">
+                        <TableCell key={ch} className="p-3 text-center">
                           {isEditing ? (
                             <div className="flex flex-col items-center gap-1">
                               <Input
@@ -336,55 +322,51 @@ export default function PricingPage() {
                                   if (e.key === 'Enter') saveRow(d)
                                   if (e.key === 'Escape') cancelEdit()
                                 }}
-                                className={`w-28 text-right tabular-nums ${
-                                  message ? 'border-amber-400 focus-visible:ring-amber-400' : ''
-                                }`}
+                                className={`w-28 text-right tabular-nums ${message ? 'border-amber-400 focus-visible:ring-amber-400' : ''}`}
                               />
-                              {message && (
-                                <span className="text-[10px] text-amber-700">{message}</span>
-                              )}
+                              {message && <p className="text-[11px] text-amber-600">{message}</p>}
                             </div>
                           ) : (
-                            <span className="tabular-nums text-slate-700">{money(d[ch])}</span>
+                            <div className="text-sm font-medium tabular-nums text-slate-700">{money(d[ch])}</div>
                           )}
-                        </td>
+                        </TableCell>
                       )
                     })}
 
-                    <td className="p-3 text-center">
+                    <TableCell className="p-3 text-center">
                       {isEditing ? (
-                        <div className="flex items-center justify-center gap-2">
-                          <Button size="sm" onClick={() => saveRow(d)} disabled={loading || isSaving}>
-                            {isSaving ? 'Saving...' : 'Save'}
+                        <div className="flex justify-center gap-1">
+                          <Button size="icon" onClick={() => saveRow(d)} disabled={isSaving || loading}>
+                            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
                           </Button>
-                          <Button size="sm" variant="outline" onClick={cancelEdit}>
-                            Cancel
+                          <Button variant="outline" size="icon" onClick={cancelEdit}>
+                            <XCircle className="h-4 w-4" />
                           </Button>
                         </div>
                       ) : (
-                        <Button size="sm" onClick={() => startEdit(i)}>Edit</Button>
+                        <Button variant="outline" size="icon" onClick={() => startEdit(i)}>
+                          <Info className="h-4 w-4" />
+                        </Button>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 )
               })
             )}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
 
-      {/* 🔥 COST BREAKDOWN MODAL */}
       {breakdown && (
-        <div 
+        <div
           className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={() => setBreakdown(null)}
         >
-          <div 
+          <div
             className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="p-6 border-b bg-gradient-to-r from-slate-50 to-white flex items-center justify-between">
+            <div className="p-6 border-b bg-linear-to-r from-slate-50 to-white flex items-center justify-between">
               <div>
                 <h2 className="text-xl font-semibold text-slate-900">{breakdown.dish_name}</h2>
                 <p className="text-sm text-slate-500 mt-1">Ingredient Cost Breakdown</p>
@@ -398,7 +380,6 @@ export default function PricingPage() {
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="p-6 overflow-y-auto flex-1">
               {isBreakdownLoading ? (
                 <div className="flex items-center justify-center py-12">
@@ -412,12 +393,10 @@ export default function PricingPage() {
               ) : (
                 <div className="space-y-3">
                   {breakdown.ingredients.map((ing, idx) => {
-                    const percentage = breakdown.total_cost > 0 
-                      ? (ing.total_cost / breakdown.total_cost) * 100 
-                      : 0
+                    const percentage = breakdown.total_cost > 0 ? (ing.total_cost / breakdown.total_cost) * 100 : 0
 
                     return (
-                      <div 
+                      <div
                         key={idx}
                         className="p-3 rounded-lg bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors"
                       >
@@ -433,10 +412,9 @@ export default function PricingPage() {
                             <p className="text-xs text-slate-500 mt-0.5">{percentage.toFixed(1)}% of cost</p>
                           </div>
                         </div>
-                        
-                        {/* Progress bar */}
+
                         <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div 
+                          <div
                             className="h-full bg-emerald-500 rounded-full transition-all duration-500 ease-out"
                             style={{ width: `${percentage}%` }}
                           />
@@ -448,14 +426,11 @@ export default function PricingPage() {
               )}
             </div>
 
-            {/* Modal Footer */}
             {breakdown.ingredients.length > 0 && (
-              <div className="p-6 border-t bg-gradient-to-r from-slate-50 to-white">
+              <div className="p-6 border-t bg-linear-to-r from-slate-50 to-white">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-700">Total Cost</span>
-                  <span className="text-2xl font-bold text-slate-900 font-mono">
-                    {money(breakdown.total_cost)}
-                  </span>
+                  <span className="text-2xl font-bold text-slate-900 font-mono">{money(breakdown.total_cost)}</span>
                 </div>
               </div>
             )}

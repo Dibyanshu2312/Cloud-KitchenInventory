@@ -339,7 +339,7 @@ export default function InventoryPage() {
             className="w-full max-w-3xl max-h-[85vh] flex flex-col animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <CardHeader className="border-b bg-gradient-to-r from-slate-50 to-white">
+            <CardHeader className="border-b bg-linear-to-r from-slate-50 to-white">
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-xl">Purchase History</CardTitle>
