@@ -41,6 +41,7 @@ const navSections = [
     title: 'Finance',
     items: [
       { name: 'Pricing', path: '/dashboard/pricing', icon: Tag },
+      { name: 'Payouts', path: '/dashboard/payout', icon: Receipt },
       { name: 'Expenses', path: '/dashboard/expenses', icon: Receipt },
     ],
   },
@@ -65,7 +66,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
 
   
-  // ✅ Zustand store
+  //  Zustand store
   const tenantId = useTenantStore((s) => s.tenantId)
   const setTenantId = useTenantStore((s) => s.setTenantId)
   const setTenantIds = useTenantStore((s) => s.setTenantIds)
