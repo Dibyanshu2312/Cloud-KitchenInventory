@@ -37,7 +37,7 @@ type MenuDish = {
 type CartItem = {
   dish_id: string
   dish_name: string
-  selling_price: number
+  selling_price_snapshot: number
   quantity: number
 }
 
@@ -150,7 +150,7 @@ export default function PosPage() {
         {
           dish_id: dish.dish_id,
           dish_name: dish.dish_name,
-          selling_price: price,
+          selling_price_snapshot: price,
           quantity: 1,
         },
       ]
@@ -172,7 +172,7 @@ export default function PosPage() {
   }
 
   const grossAmount = useMemo(
-    () => cart.reduce((sum, i) => sum + i.selling_price * i.quantity, 0),
+    () => cart.reduce((sum, i) => sum + i.selling_price_snapshot * i.quantity, 0),
     [cart]
   )
 
@@ -225,7 +225,11 @@ export default function PosPage() {
       const { error } = await supabase.rpc('create_order', {
         p_tenant_id: tenantId,
         p_channel: channel,
-        p_items: cart.map((i) => ({ dish_id: i.dish_id, quantity: i.quantity })),
+        p_items: cart.map((i) => ({
+          dish_id: i.dish_id,
+          quantity: i.quantity,
+          selling_price_snapshot: i.selling_price_snapshot,
+        })),
         p_platform_fee: discountValue,
         p_additional_charges: additionalChargesValue,
         p_order_date: orderDate,
@@ -372,7 +376,7 @@ export default function PosPage() {
                     <div key={item.dish_id} className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate font-medium text-slate-900">{item.dish_name}</p>
-                        <p className="text-xs text-slate-500">{money(item.selling_price)} each</p>
+                        <p className="text-xs text-slate-500">{money(item.selling_price_snapshot)} each</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Button
@@ -508,7 +512,7 @@ export default function PosPage() {
               <div className="space-y-2">
                 <label className="text-xs text-slate-500">Remarks</label>
                 <textarea
-                  className="min-h-[90px] w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+                  className="min-h-22.5 w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
                   placeholder="Add any notes for this bill"
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
