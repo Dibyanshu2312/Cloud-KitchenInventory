@@ -191,7 +191,7 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl p-6">
+    <div className="w-full p-6">
       <div className="mb-6 rounded-2xl border border-amber-100 bg-amber-50/70 shadow-sm">
         <div className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
           <div>
@@ -384,40 +384,40 @@ export default function OrdersPage() {
                         </div>
 
                         <div className="mt-4 overflow-x-auto rounded-xl border bg-white">
-                          <table className="w-full text-xs">
-                            <thead className="bg-slate-50 text-slate-500">
-                              <tr>
-                                <th className="px-3 py-2 text-left font-medium">Ingredient</th>
-                                <th className="px-3 py-2 text-right font-medium">Qty</th>
-                                <th className="px-3 py-2 text-right font-medium">Unit Price</th>
-                                <th className="px-3 py-2 text-right font-medium">Total</th>
-                              </tr>
-                            </thead>
-                            <tbody>
+                          <Table className="text-xs">
+                            <TableHeader className="bg-slate-50 text-slate-500">
+                              <TableRow>
+                                <TableHead className="px-3 py-2 text-left font-medium">Ingredient</TableHead>
+                                <TableHead className="px-3 py-2 text-right font-medium">Qty</TableHead>
+                                <TableHead className="px-3 py-2 text-right font-medium">Unit Price</TableHead>
+                                <TableHead className="px-3 py-2 text-right font-medium">Total</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
                               {ingredients.length === 0 ? (
-                                <tr>
-                                  <td colSpan={4} className="px-3 py-4 text-center text-slate-400">
+                                <TableRow>
+                                  <TableCell colSpan={4} className="px-3 py-4 text-center text-slate-400">
                                     No ingredient snapshots
-                                  </td>
-                                </tr>
+                                  </TableCell>
+                                </TableRow>
                               ) : (
                                 ingredients.map((ing: IngredientSnapshot) => (
-                                  <tr key={ing.product_id} className="border-t">
-                                    <td className="px-3 py-2 text-slate-700">{ing.product_name}</td>
-                                    <td className="px-3 py-2 text-right tabular-nums">
+                                  <TableRow key={ing.product_id} className="border-t">
+                                    <TableCell className="px-3 py-2 text-slate-700">{ing.product_name}</TableCell>
+                                    <TableCell className="px-3 py-2 text-right tabular-nums">
                                       {ing.quantity_required} {ing.unit}
-                                    </td>
-                                    <td className="px-3 py-2 text-right tabular-nums">
+                                    </TableCell>
+                                    <TableCell className="px-3 py-2 text-right tabular-nums">
                                       {money(ing.unit_price_snapshot)}
-                                    </td>
-                                    <td className="px-3 py-2 text-right tabular-nums font-medium text-emerald-700">
+                                    </TableCell>
+                                    <TableCell className="px-3 py-2 text-right tabular-nums font-medium text-emerald-700">
                                       {money(ing.total_cost_snapshot)}
-                                    </td>
-                                  </tr>
+                                    </TableCell>
+                                  </TableRow>
                                 ))
                               )}
-                            </tbody>
-                          </table>
+                            </TableBody>
+                          </Table>
                         </div>
                       </div>
                     )

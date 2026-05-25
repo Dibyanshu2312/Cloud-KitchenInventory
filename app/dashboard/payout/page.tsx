@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { Calendar, CalendarRange, Loader2, Wallet } from 'lucide-react'
+import DatePicker, { DateRangePicker } from '@/components/ui/date-picker'
 
 type OrderChannel = 'zomato' | 'swiggy' | 'direct' | 'website'
 
@@ -24,6 +25,7 @@ type ChannelRow = {
   label: string
   startDate: string
   endDate: string
+  payoutDate: string
   summary: RevenueSummary
   receivedAmount: string
   isLoading: boolean
@@ -132,6 +134,7 @@ export default function PayoutPage() {
       label: item.label,
       startDate: today,
       endDate: today,
+      payoutDate: today,
       summary: defaultSummary,
       receivedAmount: '',
       isLoading: false,
@@ -283,7 +286,7 @@ export default function PayoutPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl p-6">
+    <div className="w-full p-6">
       <div className="mb-6 rounded-2xl border border-amber-100 bg-amber-50/70 shadow-sm">
         <div className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
           <div>
@@ -312,81 +315,27 @@ export default function PayoutPage() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-[120px_1.4fr_1fr_1fr] gap-4 text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <div className="grid grid-cols-[120px_1.4fr_1fr_1fr_1fr] gap-4 text-xs font-semibold uppercase tracking-wide text-slate-400">
             <span>Channel</span>
             <span>Date Range</span>
             <span>Expected Revenue</span>
             <span>Received Amount</span>
+            <span>Payout Date</span>
           </div>
           {rows.map((row, index) => (
-            <div key={row.channel} className="grid grid-cols-[120px_1.4fr_1fr_1fr] items-center gap-4 rounded-xl border p-3">
+            <div key={row.channel} className="grid grid-cols-[120px_1.4fr_1fr_1fr_1fr] items-center gap-4 rounded-xl border p-3">
               <div className="text-sm font-semibold text-slate-900">{row.label}</div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => openPicker(`${row.channel}-start`)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                    aria-label="Pick start date"
-                  >
-                    <Calendar className="h-4 w-4" />
-                  </button>
-                  <Input
-                    type="text"
-                    placeholder="dd//mm/yy"
-                    value={row.startDate}
-                    className="pl-9"
-                    onChange={(e) => {
-                      const value = e.target.value
-                      updateRow(index, { startDate: value })
-                      fetchSummaryForRow(index, row.channel, value, row.endDate)
-                    }}
-                  />
-                  <input
-                    ref={(el) => {
-                      pickerRefs.current[`${row.channel}-start`] = el
-                    }}
-                    type="date"
-                    className="absolute left-0 top-0 h-0 w-0 opacity-0"
-                    value={toIsoDate(row.startDate) || ''}
-                    onChange={(e) => {
-                      const value = formatFromIso(e.target.value)
-                      updateRow(index, { startDate: value })
-                      fetchSummaryForRow(index, row.channel, value, row.endDate)
-                    }}
-                  />
-                </div>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => openPicker(`${row.channel}-end`)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                    aria-label="Pick end date"
-                  >
-                    <Calendar className="h-4 w-4" />
-                  </button>
-                  <Input
-                    type="text"
-                    placeholder="dd//mm/yy"
-                    value={row.endDate}
-                    className="pl-9"
-                    onChange={(e) => {
-                      const value = e.target.value
-                      updateRow(index, { endDate: value })
-                      fetchSummaryForRow(index, row.channel, row.startDate, value)
-                    }}
-                  />
-                  <input
-                    ref={(el) => {
-                      pickerRefs.current[`${row.channel}-end`] = el
-                    }}
-                    type="date"
-                    className="absolute left-0 top-0 h-0 w-0 opacity-0"
-                    value={toIsoDate(row.endDate) || ''}
-                    onChange={(e) => {
-                      const value = formatFromIso(e.target.value)
-                      updateRow(index, { endDate: value })
-                      fetchSummaryForRow(index, row.channel, row.startDate, value)
+                  <DateRangePicker
+                    fromIso={toIsoDate(row.startDate)}
+                    toIso={toIsoDate(row.endDate)}
+                    onChange={(fromIso, toIso) => {
+                      const start = fromIso ? formatFromIso(fromIso) : ''
+                      const end = toIso ? formatFromIso(toIso) : ''
+                      updateRow(index, { startDate: start })
+                      updateRow(index, { endDate: end })
+                      fetchSummaryForRow(index, row.channel, start, end)
                     }}
                   />
                 </div>
@@ -410,6 +359,15 @@ export default function PayoutPage() {
                   step="0.01"
                   value={row.receivedAmount}
                   onChange={(e) => updateRow(index, { receivedAmount: e.target.value })}
+                />
+              </div>
+              <div>
+                <DatePicker
+                  value={toIsoDate(row.payoutDate) || null}
+                  onChange={(iso) => {
+                    const display = iso ? formatFromIso(iso) : ''
+                    updateRow(index, { payoutDate: display })
+                  }}
                 />
               </div>
             </div>

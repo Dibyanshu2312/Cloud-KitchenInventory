@@ -47,6 +47,73 @@ type Item = {
   unit:string
 }
 
+const formatPurchaseDate = (value: string | number | null | undefined) => {
+  if (!value) return '-'
+
+  if (typeof value === 'number') {
+    const parsedNumberDate = new Date(value)
+    if (!Number.isNaN(parsedNumberDate.getTime())) {
+      return parsedNumberDate.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    }
+  }
+
+  const normalized = String(value).trim()
+  if (!normalized) return '-'
+
+  if (/^\d{10}$/.test(normalized)) {
+    const parsedSeconds = new Date(Number(normalized) * 1000)
+    return parsedSeconds.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })
+  }
+
+  if (/^\d{13}$/.test(normalized)) {
+    const parsedMillis = new Date(Number(normalized))
+    return parsedMillis.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })
+  }
+
+  const candidates = [
+    normalized,
+    normalized.replace(' ', 'T'),
+    normalized.split('T')[0],
+    normalized.replace('Z', ''),
+  ]
+
+  for (const candidate of candidates) {
+    const parsed = new Date(candidate)
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    }
+  }
+
+  return value
+}
+
+const getInvoiceDateValue = (invoice: Invoice & Record<string, unknown>) =>
+  invoice.created_at ??
+  invoice.invoice_date ??
+  invoice.purchase_date ??
+  invoice.date ??
+  invoice.inserted_at ??
+  invoice.updated_at ??
+  invoice.timestamp ??
+  invoice.createdAt ??
+  null
+
 export default function PurchaseHistoryPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
 
@@ -129,7 +196,7 @@ export default function PurchaseHistoryPage() {
       )}
 
       {!isPageLoading && invoices.map((inv) => (
-        <Card key={inv.invoice_no} className="rounded-2xl border-none shadow-sm overflow-hidden">
+        <Card key={inv.invoice_no} className="rounded-none border-none shadow-sm overflow-hidden">
           <CardContent className="p-0">
             <button
               type="button"
@@ -143,7 +210,7 @@ export default function PurchaseHistoryPage() {
                       <Hash className="w-3 h-3 mr-1" /> {inv.invoice_no}
                     </span>
                     <span className="flex items-center">
-                      <Calendar className="w-3 h-3 mr-1" /> {new Date(inv.created_at).toLocaleDateString()}
+                      <Calendar className="w-3 h-3 mr-1" /> {formatPurchaseDate(getInvoiceDateValue(inv as Invoice & Record<string, unknown>))}
                     </span>
                   </div>
 
@@ -182,7 +249,7 @@ export default function PurchaseHistoryPage() {
                   <TableBody className="bg-white">
                     {items.map((it, i) => (
                       <TableRow key={`${inv.invoice_no}-${i}`} className="border-b last:border-0">
-                        <TableCell className="py-4 align-top min-w-[280px]">
+                        <TableCell className="py-4 align-top min-w-70">
                           <div className="space-y-2">
                             <p className="text-sm font-medium text-gray-900">{it.product_name}</p>
                             <p className="text-[10px] text-gray-400 uppercase tracking-wider flex items-center">

@@ -4,10 +4,30 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useTenantStore } from '@/store/tenant'
 import { toast } from 'sonner'
+
+// UI Components
 import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { AlertTriangle, Edit2, Clock, XCircle, Loader2, Package } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Table,
   TableBody,
@@ -17,6 +37,18 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
+// Icons
+import {
+  AlertTriangle,
+  Edit2,
+  Clock,
+  Loader2,
+  Package,
+  MoreHorizontal,
+  Search,
+} from 'lucide-react'
+
+// Types
 type Product = {
   id: string
   name: string
@@ -28,7 +60,6 @@ type Product = {
   category_name?: string
 }
 
-// 🔥 NEW: Purchase History Type
 type PurchaseLog = {
   id: string
   created_at: string
@@ -40,6 +71,7 @@ type PurchaseLog = {
   reason: string
 }
 
+// Formatters
 const money = (value: number) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -57,27 +89,30 @@ const formatDate = (dateStr: string) =>
 export default function InventoryPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
 
+  // Data State
   const [products, setProducts] = useState<Product[]>([])
+  const [query, setQuery] = useState('')
+  const [initialLoading, setInitialLoading] = useState(true)
+
+  // Pagination State
+  const [page, setPage] = useState(1)
+  const pageSize = 10
+  const [totalCount, setTotalCount] = useState(0)
+
+  // Edit Modal State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [editName, setEditName] = useState('')
   const [editUnit, setEditUnit] = useState('')
   const [editBaseLimit, setEditBaseLimit] = useState('')
 
-  const [query, setQuery] = useState('')
-  const [initialLoading, setInitialLoading] = useState(true)
-
-  const [page, setPage] = useState(1)
-  const pageSize = 10
-  const [totalCount, setTotalCount] = useState(0)
-
-  // 🔥 History Modal State
+  // History Modal State
   const [historyModalOpen, setHistoryModalOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [purchaseHistory, setPurchaseHistory] = useState<PurchaseLog[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
 
+  // Derived Pagination
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
-
   const pages = useMemo(() => {
     const items: Array<number | string> = []
     const start = Math.max(1, page - 2)
@@ -92,9 +127,9 @@ export default function InventoryPage() {
     return items
   }, [page, totalPages])
 
+  // Fetch Logic
   const fetchProducts = async () => {
     setInitialLoading(true)
-
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
 
@@ -136,16 +171,15 @@ export default function InventoryPage() {
   }
 
   useEffect(() => {
-    if (tenantId) {
-      fetchProducts()
-    }
+    if (tenantId) fetchProducts()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, page, query])
 
   useEffect(() => {
     setPage(1)
   }, [query])
 
-  // 🔥 Fetch Purchase History
+  // Handlers
   const openHistoryModal = async (product: Product) => {
     setSelectedProduct(product)
     setHistoryModalOpen(true)
@@ -155,7 +189,9 @@ export default function InventoryPage() {
     try {
       const { data, error } = await supabase
         .from('inventory_logs')
-        .select('id, created_at, invoice_no, vendor_name, vendor_phone, quantity_change, purchase_price_snapshot, reason')
+        .select(
+          'id, created_at, invoice_no, vendor_name, vendor_phone, quantity_change, purchase_price_snapshot, reason'
+        )
         .eq('tenant_id', tenantId)
         .eq('product_id', product.id)
         .eq('reason', 'purchase')
@@ -166,7 +202,6 @@ export default function InventoryPage() {
       setPurchaseHistory(data || [])
     } catch (err: any) {
       toast.error(err.message || 'Failed to load history')
-      setPurchaseHistory([])
     } finally {
       setHistoryLoading(false)
     }
@@ -191,7 +226,7 @@ export default function InventoryPage() {
 
     if (error) return toast.error(error.message)
 
-    toast.success('Updated')
+    toast.success('Product updated successfully')
     setEditingProduct(null)
     fetchProducts()
   }
@@ -201,233 +236,307 @@ export default function InventoryPage() {
   const toRow = Math.min(page * pageSize, totalCount)
 
   return (
-    <div className="mx-auto max-w-7xl p-6">
-      <div className="mb-6 rounded-2xl border border-amber-100 bg-amber-50/70 shadow-sm">
-        <div className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-amber-700">Inventory</p>
-            <h1 className="text-2xl font-semibold text-slate-900">Stock Overview</h1>
-          </div>
-          <div className="flex w-full gap-2 md:w-auto">
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search product..."
-              className="md:w-64"
-            />
-            {/* <Button variant="outline">Sort</Button> */}
-          </div>
+    <div className="w-full p-6 space-y-6">
+      {/* Header & Search */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Inventory</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Manage your stock, pricing, and view purchase logs.
+          </p>
+        </div>
+        <div className="relative w-full md:w-72">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search products..."
+            className="pl-9"
+          />
+        </div>
       </div>
 
-      <div className="min-w-0">
-          {lowStock.length > 0 && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-red-700">
-              <AlertTriangle size={16} />
-              {lowStock.length} items low stock
-            </div>
-          )}
+      {/* Low Stock Alert */}
+      {lowStock.length > 0 && (
+        <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-800">
+          <AlertTriangle className="h-4 w-4 stroke-red-600" />
+          <AlertTitle className="text-red-800 font-semibold">Low Stock Warning</AlertTitle>
+          <AlertDescription className="text-red-700">
+            You have {lowStock.length} item(s) running below their designated base limit.
+          </AlertDescription>
+        </Alert>
+      )}
 
-          <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-white/95 backdrop-blur">
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Stock</TableHead>
-                  <TableHead className="text-right">Unit Price</TableHead>
-                  <TableHead className="text-right">Total Value</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
+      {/* Main Table Card */}
+      <Card>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-slate-50/50">
+                <TableHead className="w-62.5">Product</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Stock</TableHead>
+                <TableHead className="text-right">Unit Price</TableHead>
+                <TableHead className="text-right">Purchase Price</TableHead>
+                <TableHead className="text-right w-20">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
 
-              <TableBody>
-                {initialLoading ? (
-                  [...Array(6)].map((_, idx) => (
-                    <TableRow key={idx}>
-                      <TableCell><div className="h-3 w-32 animate-pulse rounded bg-slate-200" /></TableCell>
-                      <TableCell><div className="h-3 w-24 animate-pulse rounded bg-slate-200" /></TableCell>
-                      <TableCell><div className="h-3 w-20 animate-pulse rounded bg-slate-200" /></TableCell>
-                      <TableCell><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
-                      <TableCell><div className="ml-auto h-3 w-20 animate-pulse rounded bg-slate-200" /></TableCell>
-                      <TableCell><div className="ml-auto h-7 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
-                    </TableRow>
-                  ))
-                ) : products.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="p-10 text-center text-slate-500">
-                      No products match your search.
+            <TableBody>
+              {initialLoading ? (
+                // Skeleton Loading State
+                [...Array(pageSize)].map((_, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell>
+                      <Skeleton className="h-4 w-50" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-25" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-20" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-20 ml-auto" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-4 w-20 ml-auto" />
+                    </TableCell>
+                    <TableCell>
+                      <Skeleton className="h-8 w-8 ml-auto rounded-md" />
                     </TableCell>
                   </TableRow>
-                ) : (
-                  products.map((p) => (
-                    <TableRow key={p.id} className="border-b hover:bg-slate-50/50 transition-colors">
-                      <TableCell className="font-medium text-slate-900">{p.name}</TableCell>
-                      <TableCell>{p.category_name}</TableCell>
-                      <TableCell>
-                        <span className={`font-medium ${p.current_stock <= p.base_limit ? 'text-red-600' : 'text-slate-700'}`}>
-                          {p.current_stock} {p.unit}
+                ))
+              ) : products.length === 0 ? (
+                // Empty State
+                <TableRow>
+                  <TableCell colSpan={6} className="h-48 text-center">
+                    <div className="flex flex-col items-center justify-center text-slate-500">
+                      <Package className="h-10 w-10 mb-3 opacity-20" />
+                      <p className="text-base font-medium text-slate-900">No products found</p>
+                      <p className="text-sm">Try adjusting your search query.</p>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                // Data Rows
+                products.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell className="font-medium text-slate-900">{p.name}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary" className="font-normal text-xs">
+                        {p.category_name || 'Uncategorized'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`font-medium ${
+                            p.current_stock <= p.base_limit ? 'text-red-600' : 'text-slate-700'
+                          }`}
+                        >
+                          {p.current_stock}
                         </span>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{money(p.unit_price)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(p.purchase_price)}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button size="icon" variant="ghost" onClick={() => openHistoryModal(p)} title="View purchase history">
-                            <Clock size={16} />
-                          </Button>
-                          <Button size="icon" variant="ghost" onClick={() => handleEdit(p)} title="Edit product">
-                            <Edit2 size={14} />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                        <span className="text-xs text-muted-foreground">{p.unit}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{money(p.unit_price)}</TableCell>
+                    <TableCell className="text-right tabular-nums text-muted-foreground">
+                      {money(p.purchase_price)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {/* Action Dropdown */}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          className={buttonVariants({
+                            variant: 'ghost',
+                            size: 'icon-sm',
+                          })}
+                        >
+                          <span className="sr-only">Open menu</span>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => openHistoryModal(p)}>
+                            <Clock className="mr-2 h-4 w-4 text-slate-500" />
+                            View History
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleEdit(p)}>
+                            <Edit2 className="mr-2 h-4 w-4 text-slate-500" />
+                            Edit Product
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* Pagination Footer */}
+        <div className="flex items-center justify-between border-t px-6 py-4">
+          <div className="text-sm text-muted-foreground">
+            Showing <span className="font-medium text-slate-900">{fromRow}</span> to{' '}
+            <span className="font-medium text-slate-900">{toRow}</span> of{' '}
+            <span className="font-medium text-slate-900">{totalCount}</span> results
           </div>
-
-          <div className="mt-4 flex flex-col items-center justify-between gap-3 md:flex-row">
-            <div className="text-sm text-slate-600">
-              Showing {fromRow}-{toRow} of {totalCount}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page === 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </Button>
-
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            <div className="hidden sm:flex gap-1 mx-2">
               {pages.map((p, idx) =>
                 p === '...' ? (
-                  <span key={`ellipsis-${idx}`} className="px-2 text-slate-500">...</span>
+                  <span key={`ellipsis-${idx}`} className="px-2 py-1 text-slate-500">
+                    ...
+                  </span>
                 ) : (
                   <Button
                     key={p}
                     size="sm"
-                    variant={p === page ? 'default' : 'outline'}
+                    variant={p === page ? 'default' : 'ghost'}
                     onClick={() => setPage(Number(p))}
+                    className="w-8"
                   >
                     {p}
                   </Button>
                 )
               )}
-
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page === totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Next
-              </Button>
             </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </Button>
           </div>
         </div>
-      </div>
+      </Card>
 
-      {/*  PURCHASE HISTORY MODAL */}
-      {historyModalOpen && selectedProduct && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200"
-          onClick={() => setHistoryModalOpen(false)}
-        >
-          <Card 
-            className="w-full max-w-3xl max-h-[85vh] flex flex-col animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <CardHeader className="border-b bg-gradient-to-r from-slate-50 to-white">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-xl">Purchase History</CardTitle>
-                  <p className="text-sm text-slate-500 mt-1">{selectedProduct.name} • {selectedProduct.unit}</p>
-                </div>
-                <Button variant="ghost" size="icon" onClick={() => setHistoryModalOpen(false)}>
-                  <XCircle className="w-5 h-5 text-slate-500" />
-                </Button>
+      {/* --- MODALS --- */}
+
+      {/* 1. Edit Product Dialog */}
+      <Dialog open={!!editingProduct} onOpenChange={(open) => !open && setEditingProduct(null)}>
+        <DialogContent className="sm:max-w-106.25">
+          <DialogHeader>
+            <DialogTitle>Edit Product</DialogTitle>
+            <DialogDescription>Update the details for this product below.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Product Name</label>
+              <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Unit</label>
+                <Input value={editUnit} onChange={(e) => setEditUnit(e.target.value)} />
               </div>
-            </CardHeader>
-
-            <CardContent className="flex-1 overflow-auto p-0">
-              {historyLoading ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
-                </div>
-              ) : purchaseHistory.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-slate-500">
-                  <Package className="w-12 h-12 mb-3 opacity-30" />
-                  <p className="font-medium">No purchase records found</p>
-                  <p className="text-sm">This product hasn't been restocked yet.</p>
-                </div>
-              ) : (
-                <Table>
-                  <TableHeader className="sticky top-0 bg-white/95 backdrop-blur z-10">
-                    <TableRow>
-                      <TableHead className="w-32">Date</TableHead>
-                      <TableHead>Invoice</TableHead>
-                      <TableHead>Vendor</TableHead>
-                      <TableHead className="text-right">Qty</TableHead>
-                      <TableHead className="text-right">Unit Price</TableHead>
-                      <TableHead className="text-right">Total</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {purchaseHistory.map((log) => {
-                      const total = (log.quantity_change * (log.purchase_price_snapshot || 0))
-                      return (
-                        <TableRow key={log.id} className="hover:bg-slate-50/50">
-                          <TableCell className="text-slate-600 whitespace-nowrap">{formatDate(log.created_at)}</TableCell>
-                          <TableCell className="font-mono text-xs text-slate-700">{log.invoice_no || '-'}</TableCell>
-                          <TableCell>
-                            <div className="flex flex-col">
-                              <span className="font-medium text-slate-900">{log.vendor_name || '-'}</span>
-                              {log.vendor_phone && (
-                                <span className="text-[10px] text-slate-500">{log.vendor_phone}</span>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums font-medium">
-                            {log.quantity_change} {selectedProduct.unit}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-slate-600">
-                            {log.purchase_price_snapshot ? money(log.purchase_price_snapshot) : '-'}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums font-semibold text-emerald-700">
-                            {total > 0 ? money(total) : '-'}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* EDIT MODAL (Existing) */}
-      {editingProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <Card className="w-full max-w-md animate-in zoom-in-95 duration-200">
-            <CardHeader className="border-b">
-              <CardTitle>Edit Product</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-4">
-              <Input placeholder="Product name" value={editName} onChange={(e) => setEditName(e.target.value)} />
-              <Input placeholder="Unit" value={editUnit} onChange={(e) => setEditUnit(e.target.value)} />
-              <Input type="number" placeholder="Low stock limit" value={editBaseLimit} onChange={(e) => setEditBaseLimit(e.target.value)} />
-              <div className="flex gap-2 pt-2">
-                <Button variant="outline" className="flex-1" onClick={() => setEditingProduct(null)}>Cancel</Button>
-                <Button className="flex-1" onClick={handleUpdate}>Save Changes</Button>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Low Stock Limit</label>
+                <Input
+                  type="number"
+                  value={editBaseLimit}
+                  onChange={(e) => setEditBaseLimit(e.target.value)}
+                />
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingProduct(null)}>
+              Cancel
+            </Button>
+            <Button onClick={handleUpdate}>Save Changes</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 2. Purchase History Dialog */}
+      <Dialog open={historyModalOpen} onOpenChange={setHistoryModalOpen}>
+        <DialogContent className="sm:max-w-200 max-h-[85vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 py-4 border-b bg-slate-50/50">
+            <DialogTitle>Purchase History</DialogTitle>
+            <DialogDescription>
+              {selectedProduct?.name} • {selectedProduct?.unit}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-auto p-6">
+            {historyLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-8 h-8 animate-spin text-slate-300" />
+              </div>
+            ) : purchaseHistory.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-slate-500">
+                <Package className="w-12 h-12 mb-4 opacity-20" />
+                <p className="font-medium text-slate-900">No purchase records found</p>
+                <p className="text-sm">This product hasn't been restocked yet.</p>
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-32">Date</TableHead>
+                    <TableHead>Invoice</TableHead>
+                    <TableHead>Vendor</TableHead>
+                    <TableHead className="text-right">Qty</TableHead>
+                    <TableHead className="text-right">Unit Price</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {purchaseHistory.map((log) => {
+                    const total = log.quantity_change * (log.purchase_price_snapshot || 0)
+                    return (
+                      <TableRow key={log.id}>
+                        <TableCell className="text-slate-600 whitespace-nowrap">
+                          {formatDate(log.created_at)}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-slate-700">
+                          {log.invoice_no || '-'}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            <span className="font-medium text-slate-900">{log.vendor_name || '-'}</span>
+                            {log.vendor_phone && (
+                              <span className="text-[10px] text-muted-foreground">
+                                {log.vendor_phone}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums font-medium">
+                          {log.quantity_change}{' '}
+                          <span className="text-xs text-muted-foreground font-normal">
+                            {selectedProduct?.unit}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-slate-600">
+                          {log.purchase_price_snapshot ? money(log.purchase_price_snapshot) : '-'}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums font-semibold text-emerald-700">
+                          {total > 0 ? money(total) : '-'}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

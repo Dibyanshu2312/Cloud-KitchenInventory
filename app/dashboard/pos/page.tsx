@@ -86,6 +86,85 @@ export default function PosPage() {
   const [breakdownLoading, setBreakdownLoading] = useState(false)
   const [breakdown, setBreakdown] = useState<DishBreakdown | null>(null)
 
+  // Draft persistence: localStorage keyed by tenant + channel. Mirrors to Supabase when table exists.
+  useEffect(() => {
+    if (!tenantId) return
+    const key = `pos-draft:${tenantId}:${channel}`
+    try {
+      const raw = sessionStorage.getItem(key)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        setCart(parsed.cart || [])
+        setDiscount(parsed.discount || '')
+        setAdditionalCharges(parsed.additionalCharges || '')
+        setOrderDate(parsed.orderDate || new Date().toISOString().slice(0, 10))
+        setCustomerName(parsed.customerName || '')
+        setCustomerPhone(parsed.customerPhone || '')
+        setRemarks(parsed.remarks || '')
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    // Attempt to hydrate from server draft (optional). Ignore errors.
+    ;(async () => {
+      try {
+        const { data, error } = await supabase
+          .from('pos_drafts')
+          .select('payload')
+          .eq('tenant_id', tenantId)
+          .eq('channel', channel)
+          .limit(1)
+        if (!error && data && data.length > 0) {
+          const payload = data[0].payload
+          if (payload) {
+            setCart(payload.cart || [])
+            setDiscount(payload.discount || '')
+            setAdditionalCharges(payload.additionalCharges || '')
+            setOrderDate(payload.orderDate || new Date().toISOString().slice(0, 10))
+            setCustomerName(payload.customerName || '')
+            setCustomerPhone(payload.customerPhone || '')
+            setRemarks(payload.remarks || '')
+          }
+        }
+      } catch (e) {
+        // noop
+      }
+    })()
+  }, [tenantId, channel])
+
+  useEffect(() => {
+    if (!tenantId) return
+    const key = `pos-draft:${tenantId}:${channel}`
+    const payload = {
+      cart,
+      discount,
+      additionalCharges,
+      orderDate,
+      customerName,
+      customerPhone,
+      remarks,
+    }
+    try {
+      sessionStorage.setItem(key, JSON.stringify(payload))
+    } catch (e) {
+      // ignore
+    }
+
+    // Mirror to server if table exists. Fail silently.
+    ;(async () => {
+      try {
+        await supabase.from('pos_drafts').upsert({
+          tenant_id: tenantId,
+          channel,
+          payload,
+        })
+      } catch (e) {
+        // ignore
+      }
+    })()
+  }, [tenantId, channel, cart, discount, additionalCharges, orderDate, customerName, customerPhone, remarks])
+
   const fetchMenu = async () => {
     if (!tenantId) return
     setIsLoading(true)
@@ -265,7 +344,7 @@ export default function PosPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl p-6">
+    <div className="w-full p-6">
       <div className="mb-6 rounded-2xl border border-amber-100 bg-amber-50/70 shadow-sm">
         <div className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
           <div>

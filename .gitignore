@@ -39,3 +39,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+supabase/expenses.local.sql
+supabase/purchase_drafts.local.sql

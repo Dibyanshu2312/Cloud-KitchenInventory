@@ -6,8 +6,12 @@ import { useTenantStore } from '@/store/tenant'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { usePagination, PaginationControls } from '@/components/ui/pagination'
 import { toast } from 'sonner'
 import { Calendar, Download, FileDown, Loader2, Sparkles } from 'lucide-react'
+import DatePicker, { DateRangePicker } from '@/components/ui/date-picker'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 
 type OrderRow = {
   id: string
@@ -27,9 +31,25 @@ type PurchaseRow = {
   reason: string
 }
 
+type ExpenseRow = {
+  expense_date: string
+  amount: number | null
+}
+
 type PayoutRow = {
+  id: string
+  channel: string
   end_date: string
   received_amount: number | null
+}
+
+type PayoutTableRow = {
+  dateKey: string
+  displayDate: string
+  zomato: number
+  swiggy: number
+  personal: number
+  website: number
 }
 
 type ReportRow = {
@@ -65,6 +85,10 @@ const moneyOrNil = (value: number) => (value === 0 ? '-' : money(value))
 const formatDisplayDate = (date: Date) => {
   const shortYear = String(date.getFullYear()).slice(-2)
   return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${shortYear}`
+}
+
+const formatFullDisplayDate = (date: Date) => {
+  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`
 }
 
 const toStartOfDay = (date: Date) => {
@@ -108,7 +132,7 @@ const formatFromIso = (value: string) => {
   if (parts.length !== 3) return ''
   const [year, month, day] = parts
   if (!year || !month || !day) return ''
-  return formatDisplayDate(new Date(year, month - 1, day))
+  return formatFullDisplayDate(new Date(year, month - 1, day))
 }
 
 const toIsoDate = (value: string) => {
@@ -152,6 +176,22 @@ const buildDateRange = (start: Date, end: Date) => {
 const formatKey = (date: Date) =>
   `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 
+const payoutColumns = [
+  { key: 'zomato', label: 'Zomato' },
+  { key: 'swiggy', label: 'Swiggy' },
+  { key: 'personal', label: 'Personal' },
+  { key: 'website', label: 'Website' },
+] as const
+
+const normalizePayoutChannel = (channel: string) => {
+  const value = channel.trim().toLowerCase()
+  if (value.includes('zom')) return 'zomato'
+  if (value.includes('swig') || value.includes('sqig')) return 'swiggy'
+  if (value.includes('person') || value === 'direct') return 'personal'
+  if (value.includes('web')) return 'website'
+  return null
+}
+
 export default function ReportsPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
   const pickerRefs = useRef<Record<string, HTMLInputElement | null>>({})
@@ -161,10 +201,40 @@ export default function ReportsPage() {
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
   const [rows, setRows] = useState<ReportRow[]>([])
+  const [activeTab, setActiveTab] = useState<'daily' | 'payouts'>('daily')
+  const [payoutHistory, setPayoutHistory] = useState<PayoutRow[]>([])
+  const [isLoadingPayouts, setIsLoadingPayouts] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [page, setPage] = useState(1)
   const pageSize = 31
+  const payoutsPager = usePagination(payoutHistory, 8)
+  const payoutTableRows = useMemo<PayoutTableRow[]>(() => {
+    const grouped = new Map<string, PayoutTableRow>()
+
+    payoutHistory.forEach((row) => {
+      const dateKey = row.end_date
+      const current = grouped.get(dateKey) || {
+        dateKey,
+        displayDate: formatFromIso(dateKey),
+        zomato: 0,
+        swiggy: 0,
+        personal: 0,
+        website: 0,
+      }
+
+      const columnKey = normalizePayoutChannel(row.channel)
+      if (columnKey) {
+        current[columnKey] += Number(row.received_amount || 0)
+      }
+
+      grouped.set(dateKey, current)
+    })
+
+    return Array.from(grouped.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+  }, [payoutHistory])
+
+  const payoutPager = usePagination(payoutTableRows, 8)
 
   const openPicker = (key: string) => {
     const input = pickerRefs.current[key]
@@ -206,7 +276,7 @@ export default function ReportsPage() {
     setIsLoading(true)
 
     try {
-      const [ordersRes, purchasesRes, payoutsRes] = await Promise.all([
+      const [ordersRes, purchasesRes, payoutsRes, expensesRes] = await Promise.all([
         supabase
           .from('orders')
           .select('id, created_at, net_amount')
@@ -226,13 +296,20 @@ export default function ReportsPage() {
           .eq('tenant_id', tenantId)
           .gte('end_date', toIsoDate(normalizedStart) || '')
           .lte('end_date', toIsoDate(normalizedEnd) || ''),
+        supabase
+          .from('expenses')
+          .select('expense_date, amount')
+          .eq('tenant_id', tenantId)
+          .gte('expense_date', toIsoDate(normalizedStart) || '')
+          .lte('expense_date', toIsoDate(normalizedEnd) || ''),
       ])
 
-      if (ordersRes.error || purchasesRes.error || payoutsRes.error) {
+      if (ordersRes.error || purchasesRes.error || payoutsRes.error || expensesRes.error) {
         throw new Error(
           ordersRes.error?.message ||
             purchasesRes.error?.message ||
             payoutsRes.error?.message ||
+            expensesRes.error?.message ||
             'Failed to load report'
         )
       }
@@ -240,11 +317,13 @@ export default function ReportsPage() {
       const orders = (ordersRes.data || []) as OrderRow[]
       const purchases = (purchasesRes.data || []) as PurchaseRow[]
       const payouts = (payoutsRes.data || []) as PayoutRow[]
+      const expenses = (expensesRes.data || []) as ExpenseRow[]
 
       const salesByDay: Record<string, number> = {}
       const totalCostByDay: Record<string, number> = {}
       const purchasesByDay: Record<string, number> = {}
       const payoutsByDay: Record<string, number> = {}
+      const expensesByDay: Record<string, number> = {}
 
       orders.forEach((order) => {
         const dateKey = formatKey(new Date(order.created_at))
@@ -281,13 +360,18 @@ export default function ReportsPage() {
         payoutsByDay[dateKey] = (payoutsByDay[dateKey] || 0) + Number(row.received_amount || 0)
       })
 
+      expenses.forEach((row) => {
+        const dateKey = row.expense_date
+        expensesByDay[dateKey] = (expensesByDay[dateKey] || 0) + Number(row.amount || 0)
+      })
+
       const dateRange = buildDateRange(startValue, endValue)
       const nextRows = dateRange.map((date) => {
         const dateKey = formatKey(date)
         return {
           dateKey,
           displayDate: formatDisplayDate(date),
-          expenses: 0,
+          expenses: expensesByDay[dateKey] || 0,
           totalCost: totalCostByDay[dateKey] || 0,
           salesExpected: salesByDay[dateKey] || 0,
           purchases: purchasesByDay[dateKey] || 0,
@@ -367,19 +451,43 @@ export default function ReportsPage() {
     return data
   }, [rows, totals, profit, profitPct])
 
-  const handleExportExcel = async () => {
+  const handleExportCsv = async () => {
     if (exportRows.length === 0) return toast.error('No data to export')
     setIsExporting(true)
     try {
-      const xlsx = await import('xlsx')
-      const worksheet = xlsx.utils.json_to_sheet(exportRows)
-      const workbook = xlsx.utils.book_new()
-      xlsx.utils.book_append_sheet(workbook, worksheet, 'Daily Report')
+      const headers = ['Date', 'Expenses', 'Total Cost', 'Sales Expected', 'Purchases', 'Payouts Received']
+      const csvEscape = (value: unknown) => {
+        const text = String(value ?? '')
+        const escaped = text.replace(/"/g, '""')
+        return `"${escaped}"`
+      }
+
+      const lines = [
+        headers.join(','),
+        ...exportRows.map((row) => [
+          csvEscape(row.Date),
+          csvEscape(row.Expenses),
+          csvEscape(row['Total Cost']),
+          csvEscape(row['Sales Expected']),
+          csvEscape(row.Purchases),
+          csvEscape(row['Payouts Received']),
+        ].join(',')),
+      ]
+
+      const csv = lines.join('\n')
       const startIso = toIsoDate(startDate) || 'start'
       const endIso = toIsoDate(endDate) || 'end'
-      xlsx.writeFile(workbook, `report-${startIso}-to-${endIso}.xlsx`)
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', `report-${startIso}-to-${endIso}.csv`)
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to export Excel')
+      toast.error(error?.message || 'Failed to export CSV')
     } finally {
       setIsExporting(false)
     }
@@ -419,13 +527,42 @@ export default function ReportsPage() {
     }
   }
 
+  useEffect(() => {
+    if (activeTab !== 'payouts') return
+    const fetchPayoutHistory = async () => {
+      if (!tenantId) return
+      const startIso = toIsoDate(startDate) || ''
+      const endIso = toIsoDate(endDate) || ''
+      setIsLoadingPayouts(true)
+      try {
+        const { data, error } = await supabase
+          .from('payouts')
+          .select('id, channel, start_date, end_date, received_amount, status, created_at')
+          .eq('tenant_id', tenantId)
+          .gte('end_date', startIso)
+          .lte('end_date', endIso)
+
+        if (error) throw error
+        setPayoutHistory((data || []) as PayoutRow[])
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to load payout history')
+        setPayoutHistory([])
+      } finally {
+        setIsLoadingPayouts(false)
+      }
+    }
+
+    fetchPayoutHistory()
+  }, [tenantId, startDate, endDate, activeTab])
+
   return (
     <div
-      className="relative mx-auto max-w-7xl p-6"
+      className="relative w-full p-6"
       style={{ fontFamily: '"Space Grotesk", "Sora", "Trebuchet MS", sans-serif' }}
     >
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,#fef3c7_0%,#f8fafc_45%,#ffffff_100%)]" />
 
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'daily' | 'payouts')}>
       <Card className="mb-6 border border-slate-200/60 bg-white/90 shadow-[0_25px_60px_-50px_rgba(15,23,42,0.45)]">
         <CardHeader className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
@@ -437,84 +574,42 @@ export default function ReportsPage() {
               Track sales, sold cost, purchases, and payouts in one view.
             </p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2">
-              <button
-                type="button"
-                onClick={() => openPicker('report-start')}
-                className="text-slate-400 hover:text-slate-600"
-                aria-label="Pick start date"
-              >
-                <Calendar className="h-4 w-4" />
-              </button>
-              <Input
-                type="text"
-                placeholder="dd/mm/yy"
-                value={startDate}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(e.target.value, todayDate)
-                  setStartDate(nextValue)
-                }}
-                className="h-8 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
-              />
-              <input
-                ref={(el) => {
-                  pickerRefs.current['report-start'] = el
-                }}
-                type="date"
-                className="absolute left-0 top-0 h-0 w-0 opacity-0"
-                value={toIsoDate(startDate) || ''}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(formatFromIso(e.target.value), todayDate)
-                  setStartDate(nextValue)
-                }}
-              />
-              <span className="text-slate-300">→</span>
-              <button
-                type="button"
-                onClick={() => openPicker('report-end')}
-                className="text-slate-400 hover:text-slate-600"
-                aria-label="Pick end date"
-              >
-                <Calendar className="h-4 w-4" />
-              </button>
-              <Input
-                type="text"
-                placeholder="dd/mm/yy"
-                value={endDate}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(e.target.value, todayDate)
-                  setEndDate(nextValue)
-                }}
-                className="h-8 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
-              />
-              <input
-                ref={(el) => {
-                  pickerRefs.current['report-end'] = el
-                }}
-                type="date"
-                className="absolute left-0 top-0 h-0 w-0 opacity-0"
-                value={toIsoDate(endDate) || ''}
-                onChange={(e) => {
-                  const nextValue = clampFutureDate(formatFromIso(e.target.value), todayDate)
-                  setEndDate(nextValue)
-                }}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={handleExportExcel} disabled={isExporting}>
-                <FileDown className="mr-2 h-4 w-4" /> Excel
-              </Button>
-              <Button variant="outline" onClick={handleExportPdf} disabled={isExporting}>
-                <Download className="mr-2 h-4 w-4" /> PDF
-              </Button>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <TabsList>
+              <TabsTrigger value="daily">Daily</TabsTrigger>
+              <TabsTrigger value="payouts">Payout History</TabsTrigger>
+            </TabsList>
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2">
+                <DateRangePicker
+                  fromIso={toIsoDate(startDate)}
+                  toIso={toIsoDate(endDate)}
+                  onChange={(fromIso, toIso) => {
+                    const start = fromIso ? formatFromIso(fromIso) : ''
+                    const end = toIso ? formatFromIso(toIso) : ''
+                    setStartDate(start)
+                    setEndDate(end)
+                  }}
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={handleExportCsv} disabled={isExporting}>
+                  <FileDown className="mr-2 h-4 w-4" /> CSV
+                </Button>
+                <Button variant="outline" onClick={handleExportPdf} disabled={isExporting}>
+                  <Download className="mr-2 h-4 w-4" /> PDF
+                </Button>
+              </div>
             </div>
           </div>
         </CardHeader>
       </Card>
 
       <Card className="border border-slate-200/60 bg-white/90">
-        <CardContent className="p-0">
+          <TabsContent value="daily">
+            <CardContent className="p-0">
           <div className="grid grid-cols-[150px_1fr_1fr_1fr_1fr_1fr] gap-0 border-b border-slate-200 text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
             <div className="px-5 py-4">Days</div>
             <div className="px-5 py-4">Expenses</div>
@@ -546,8 +641,99 @@ export default function ReportsPage() {
               ))}
             </div>
           )}
-        </CardContent>
+            </CardContent>
+          </TabsContent>
+
+          <TabsContent value="payouts">
+            <CardContent className="p-0">
+              {isLoadingPayouts ? (
+                <div className="p-6 text-center text-sm text-slate-500">
+                  <Loader2 className="mx-auto mb-3 h-5 w-5 animate-spin" /> Loading payout history...
+                </div>
+              ) : payoutTableRows.length === 0 ? (
+                <div className="p-6 text-center text-sm text-slate-500">No payouts found for the selected range.</div>
+              ) : (
+                <div>
+                  <Table className="text-sm">
+                    <TableHeader className="text-xs text-slate-400">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="px-5 py-3 text-left">Date</TableHead>
+                        {payoutColumns.map((column) => (
+                          <TableHead key={column.key} className="px-5 py-3 text-right">
+                            {column.label}
+                          </TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                      <TableBody>
+                        {payoutPager.paged.map((row) => (
+                          <TableRow key={row.dateKey} className="border-t">
+                            <TableCell className="px-5 py-3 font-medium text-slate-900">{row.displayDate}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.zomato)}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.swiggy)}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.personal)}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.website)}</TableCell>
+                          </TableRow>
+                        ))}
+                        {payoutTableRows.length > payoutPager.pageSize && (
+                          <TableRow>
+                            <TableCell colSpan={5} className="p-3">
+                              <PaginationControls
+                                page={payoutPager.page}
+                                setPage={payoutPager.setPage}
+                                totalPages={payoutPager.totalPages}
+                                fromRow={payoutPager.fromRow}
+                                toRow={payoutPager.toRow}
+                                totalCount={payoutPager.totalCount}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                  </Table>
+                  <div className="p-4">
+                    <Button
+                      variant="outline"
+                      onClick={async () => {
+                        if (payoutTableRows.length === 0) return toast.error('No data to export')
+                        setIsExporting(true)
+                        try {
+                          const headers = ['Date', 'Zomato', 'Swiggy', 'Personal', 'Website']
+                          const lines = [headers.join(',')].concat(
+                            payoutTableRows.map((row) => [
+                              `"${String(row.displayDate || '')}"`,
+                              `"${String(row.zomato || '')}"`,
+                              `"${String(row.swiggy || '')}"`,
+                              `"${String(row.personal || '')}"`,
+                              `"${String(row.website || '')}"`,
+                            ].join(','))
+                          )
+                          const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.setAttribute('download', `payouts-${toIsoDate(startDate)||'start'}-to-${toIsoDate(endDate)||'end'}.csv`)
+                          document.body.appendChild(a)
+                          a.click()
+                          document.body.removeChild(a)
+                          URL.revokeObjectURL(url)
+                        } catch (err: any) {
+                          toast.error(err?.message || 'Failed to export payouts')
+                        } finally {
+                          setIsExporting(false)
+                        }
+                      }}
+                      disabled={isExporting}
+                    >
+                      Export Payouts CSV
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </TabsContent>
       </Card>
+      </Tabs>
 
       {rows.length > pageSize && (
         <div className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
@@ -583,7 +769,7 @@ export default function ReportsPage() {
           <CardHeader>
             <CardTitle>Total Summary</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-xl border p-4">
               <p className="text-xs uppercase tracking-wide text-slate-400">Expenses</p>
               <p className="text-xl font-semibold text-slate-900">{moneyOrNil(totals.expenses)}</p>
@@ -599,6 +785,10 @@ export default function ReportsPage() {
             <div className="rounded-xl border p-4">
               <p className="text-xs uppercase tracking-wide text-slate-400">Purchases</p>
               <p className="text-xl font-semibold text-slate-900">{moneyOrNil(totals.purchases)}</p>
+            </div>
+            <div className="rounded-xl border p-4">
+              <p className="text-xs uppercase tracking-wide text-slate-400">Total Payouts</p>
+              <p className="text-xl font-semibold text-slate-900">{moneyOrNil(totals.payouts)}</p>
             </div>
           </CardContent>
         </Card>
