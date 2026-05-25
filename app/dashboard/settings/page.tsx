@@ -544,7 +544,10 @@ export default function SettingsPage() {
               value={baseLimit}
               onChange={(e) => setBaseLimit(e.target.value)}
             />
-            <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+            <Select
+              value={selectedCategory}
+              onValueChange={(value) => setSelectedCategory(value ?? '')}
+            >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
