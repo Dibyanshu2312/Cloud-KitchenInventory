@@ -191,7 +191,7 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl p-6">
+    <div className="w-full p-6">
       <div className="mb-6 rounded-2xl border border-amber-100 bg-amber-50/70 shadow-sm">
         <div className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
           <div>

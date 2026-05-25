@@ -512,7 +512,7 @@ export default function PurchasePage() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-5 lg:p-6 text-slate-900">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4">
+      <div className="flex w-full flex-col gap-4">
         {/* HEADER */}
         <div className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -552,7 +552,7 @@ export default function PurchasePage() {
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 min-w-32">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Invoice</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Receipts</p>
             <p className="mt-1 font-mono text-sm font-semibold text-slate-900">{invoiceNumber}</p>
           </div>
         </div>

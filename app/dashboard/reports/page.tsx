@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { usePagination, PaginationControls } from '@/components/ui/pagination'
 import { toast } from 'sonner'
 import { Calendar, Download, FileDown, Loader2, Sparkles } from 'lucide-react'
 import DatePicker, { DateRangePicker } from '@/components/ui/date-picker'
@@ -30,9 +31,25 @@ type PurchaseRow = {
   reason: string
 }
 
+type ExpenseRow = {
+  expense_date: string
+  amount: number | null
+}
+
 type PayoutRow = {
+  id: string
+  channel: string
   end_date: string
   received_amount: number | null
+}
+
+type PayoutTableRow = {
+  dateKey: string
+  displayDate: string
+  zomato: number
+  swiggy: number
+  personal: number
+  website: number
 }
 
 type ReportRow = {
@@ -68,6 +85,10 @@ const moneyOrNil = (value: number) => (value === 0 ? '-' : money(value))
 const formatDisplayDate = (date: Date) => {
   const shortYear = String(date.getFullYear()).slice(-2)
   return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${shortYear}`
+}
+
+const formatFullDisplayDate = (date: Date) => {
+  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`
 }
 
 const toStartOfDay = (date: Date) => {
@@ -111,7 +132,7 @@ const formatFromIso = (value: string) => {
   if (parts.length !== 3) return ''
   const [year, month, day] = parts
   if (!year || !month || !day) return ''
-  return formatDisplayDate(new Date(year, month - 1, day))
+  return formatFullDisplayDate(new Date(year, month - 1, day))
 }
 
 const toIsoDate = (value: string) => {
@@ -155,6 +176,22 @@ const buildDateRange = (start: Date, end: Date) => {
 const formatKey = (date: Date) =>
   `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 
+const payoutColumns = [
+  { key: 'zomato', label: 'Zomato' },
+  { key: 'swiggy', label: 'Swiggy' },
+  { key: 'personal', label: 'Personal' },
+  { key: 'website', label: 'Website' },
+] as const
+
+const normalizePayoutChannel = (channel: string) => {
+  const value = channel.trim().toLowerCase()
+  if (value.includes('zom')) return 'zomato'
+  if (value.includes('swig') || value.includes('sqig')) return 'swiggy'
+  if (value.includes('person') || value === 'direct') return 'personal'
+  if (value.includes('web')) return 'website'
+  return null
+}
+
 export default function ReportsPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
   const pickerRefs = useRef<Record<string, HTMLInputElement | null>>({})
@@ -171,6 +208,33 @@ export default function ReportsPage() {
   const [isExporting, setIsExporting] = useState(false)
   const [page, setPage] = useState(1)
   const pageSize = 31
+  const payoutsPager = usePagination(payoutHistory, 8)
+  const payoutTableRows = useMemo<PayoutTableRow[]>(() => {
+    const grouped = new Map<string, PayoutTableRow>()
+
+    payoutHistory.forEach((row) => {
+      const dateKey = row.end_date
+      const current = grouped.get(dateKey) || {
+        dateKey,
+        displayDate: formatFromIso(dateKey),
+        zomato: 0,
+        swiggy: 0,
+        personal: 0,
+        website: 0,
+      }
+
+      const columnKey = normalizePayoutChannel(row.channel)
+      if (columnKey) {
+        current[columnKey] += Number(row.received_amount || 0)
+      }
+
+      grouped.set(dateKey, current)
+    })
+
+    return Array.from(grouped.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+  }, [payoutHistory])
+
+  const payoutPager = usePagination(payoutTableRows, 8)
 
   const openPicker = (key: string) => {
     const input = pickerRefs.current[key]
@@ -212,7 +276,7 @@ export default function ReportsPage() {
     setIsLoading(true)
 
     try {
-      const [ordersRes, purchasesRes, payoutsRes] = await Promise.all([
+      const [ordersRes, purchasesRes, payoutsRes, expensesRes] = await Promise.all([
         supabase
           .from('orders')
           .select('id, created_at, net_amount')
@@ -232,13 +296,20 @@ export default function ReportsPage() {
           .eq('tenant_id', tenantId)
           .gte('end_date', toIsoDate(normalizedStart) || '')
           .lte('end_date', toIsoDate(normalizedEnd) || ''),
+        supabase
+          .from('expenses')
+          .select('expense_date, amount')
+          .eq('tenant_id', tenantId)
+          .gte('expense_date', toIsoDate(normalizedStart) || '')
+          .lte('expense_date', toIsoDate(normalizedEnd) || ''),
       ])
 
-      if (ordersRes.error || purchasesRes.error || payoutsRes.error) {
+      if (ordersRes.error || purchasesRes.error || payoutsRes.error || expensesRes.error) {
         throw new Error(
           ordersRes.error?.message ||
             purchasesRes.error?.message ||
             payoutsRes.error?.message ||
+            expensesRes.error?.message ||
             'Failed to load report'
         )
       }
@@ -246,11 +317,13 @@ export default function ReportsPage() {
       const orders = (ordersRes.data || []) as OrderRow[]
       const purchases = (purchasesRes.data || []) as PurchaseRow[]
       const payouts = (payoutsRes.data || []) as PayoutRow[]
+      const expenses = (expensesRes.data || []) as ExpenseRow[]
 
       const salesByDay: Record<string, number> = {}
       const totalCostByDay: Record<string, number> = {}
       const purchasesByDay: Record<string, number> = {}
       const payoutsByDay: Record<string, number> = {}
+      const expensesByDay: Record<string, number> = {}
 
       orders.forEach((order) => {
         const dateKey = formatKey(new Date(order.created_at))
@@ -287,13 +360,18 @@ export default function ReportsPage() {
         payoutsByDay[dateKey] = (payoutsByDay[dateKey] || 0) + Number(row.received_amount || 0)
       })
 
+      expenses.forEach((row) => {
+        const dateKey = row.expense_date
+        expensesByDay[dateKey] = (expensesByDay[dateKey] || 0) + Number(row.amount || 0)
+      })
+
       const dateRange = buildDateRange(startValue, endValue)
       const nextRows = dateRange.map((date) => {
         const dateKey = formatKey(date)
         return {
           dateKey,
           displayDate: formatDisplayDate(date),
-          expenses: 0,
+          expenses: expensesByDay[dateKey] || 0,
           totalCost: totalCostByDay[dateKey] || 0,
           salesExpected: salesByDay[dateKey] || 0,
           purchases: purchasesByDay[dateKey] || 0,
@@ -479,7 +557,7 @@ export default function ReportsPage() {
 
   return (
     <div
-      className="relative mx-auto max-w-7xl p-6"
+      className="relative w-full p-6"
       style={{ fontFamily: '"Space Grotesk", "Sora", "Trebuchet MS", sans-serif' }}
     >
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,#fef3c7_0%,#f8fafc_45%,#ffffff_100%)]" />
@@ -572,44 +650,62 @@ export default function ReportsPage() {
                 <div className="p-6 text-center text-sm text-slate-500">
                   <Loader2 className="mx-auto mb-3 h-5 w-5 animate-spin" /> Loading payout history...
                 </div>
-              ) : payoutHistory.length === 0 ? (
+              ) : payoutTableRows.length === 0 ? (
                 <div className="p-6 text-center text-sm text-slate-500">No payouts found for the selected range.</div>
               ) : (
                 <div>
                   <Table className="text-sm">
                     <TableHeader className="text-xs text-slate-400">
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="px-5 py-3 text-left">Channel</TableHead>
-                        <TableHead className="px-5 py-3 text-left">Payout Date</TableHead>
-                        <TableHead className="px-5 py-3 text-right">Received</TableHead>
-                        <TableHead className="px-5 py-3 text-left">Status</TableHead>
+                        <TableHead className="px-5 py-3 text-left">Date</TableHead>
+                        {payoutColumns.map((column) => (
+                          <TableHead key={column.key} className="px-5 py-3 text-right">
+                            {column.label}
+                          </TableHead>
+                        ))}
                       </TableRow>
                     </TableHeader>
-                    <TableBody>
-                      {payoutHistory.map((p: any) => (
-                        <TableRow key={p.id} className="border-t">
-                          <TableCell className="px-5 py-3">{p.channel}</TableCell>
-                          <TableCell className="px-5 py-3">{formatFromIso(p.end_date)}</TableCell>
-                          <TableCell className="px-5 py-3 text-right">{moneyOrNil(Number(p.received_amount || 0))}</TableCell>
-                          <TableCell className="px-5 py-3">{p.status || '-'}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
+                      <TableBody>
+                        {payoutPager.paged.map((row) => (
+                          <TableRow key={row.dateKey} className="border-t">
+                            <TableCell className="px-5 py-3 font-medium text-slate-900">{row.displayDate}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.zomato)}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.swiggy)}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.personal)}</TableCell>
+                            <TableCell className="px-5 py-3 text-right">{moneyOrNil(row.website)}</TableCell>
+                          </TableRow>
+                        ))}
+                        {payoutTableRows.length > payoutPager.pageSize && (
+                          <TableRow>
+                            <TableCell colSpan={5} className="p-3">
+                              <PaginationControls
+                                page={payoutPager.page}
+                                setPage={payoutPager.setPage}
+                                totalPages={payoutPager.totalPages}
+                                fromRow={payoutPager.fromRow}
+                                toRow={payoutPager.toRow}
+                                totalCount={payoutPager.totalCount}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
                   </Table>
                   <div className="p-4">
                     <Button
                       variant="outline"
                       onClick={async () => {
-                        if (payoutHistory.length === 0) return toast.error('No data to export')
+                        if (payoutTableRows.length === 0) return toast.error('No data to export')
                         setIsExporting(true)
                         try {
-                          const headers = ['Channel', 'Payout Date', 'Received', 'Status']
+                          const headers = ['Date', 'Zomato', 'Swiggy', 'Personal', 'Website']
                           const lines = [headers.join(',')].concat(
-                            payoutHistory.map((p: any) => [
-                              `"${String(p.channel || '')}"`,
-                              `"${formatFromIso(p.end_date) || ''}"`,
-                              `"${String(p.received_amount || '')}"`,
-                              `"${String(p.status || '')}"`,
+                            payoutTableRows.map((row) => [
+                              `"${String(row.displayDate || '')}"`,
+                              `"${String(row.zomato || '')}"`,
+                              `"${String(row.swiggy || '')}"`,
+                              `"${String(row.personal || '')}"`,
+                              `"${String(row.website || '')}"`,
                             ].join(','))
                           )
                           const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
@@ -673,7 +769,7 @@ export default function ReportsPage() {
           <CardHeader>
             <CardTitle>Total Summary</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-xl border p-4">
               <p className="text-xs uppercase tracking-wide text-slate-400">Expenses</p>
               <p className="text-xl font-semibold text-slate-900">{moneyOrNil(totals.expenses)}</p>
@@ -689,6 +785,10 @@ export default function ReportsPage() {
             <div className="rounded-xl border p-4">
               <p className="text-xs uppercase tracking-wide text-slate-400">Purchases</p>
               <p className="text-xl font-semibold text-slate-900">{moneyOrNil(totals.purchases)}</p>
+            </div>
+            <div className="rounded-xl border p-4">
+              <p className="text-xs uppercase tracking-wide text-slate-400">Total Payouts</p>
+              <p className="text-xl font-semibold text-slate-900">{moneyOrNil(totals.payouts)}</p>
             </div>
           </CardContent>
         </Card>

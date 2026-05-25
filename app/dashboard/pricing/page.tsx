@@ -6,6 +6,7 @@ import { useTenantStore } from '@/store/tenant'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { usePagination, PaginationControls } from '@/components/ui/pagination'
 import { toast } from 'sonner'
 import { Info, XCircle, Package, Loader2 } from 'lucide-react'
 
@@ -108,6 +109,8 @@ export default function PricingPage() {
     return data.filter((d) => d.dish_name.toLowerCase().includes(q))
   }, [data, query])
 
+  const pager = usePagination(filtered, 10)
+
   const updatePrice = (i: number, field: Channel, value: string) => {
     const updated = [...data]
     const nextValue = value === '' ? null : Number(value)
@@ -131,22 +134,22 @@ export default function PricingPage() {
   }
 
   const cancelEdit = () => {
-    if (editingIndex !== null && originalRow) {
-      const updated = [...data]
-      const dishId = updated[editingIndex].dish_id
-      updated[editingIndex] = originalRow
-      setData(updated)
-      setDirtyMap((prev) => {
-        const next = { ...prev }
-        delete next[dishId]
-        return next
-      })
-      setValidationMap((prev) => {
-        const next = { ...prev }
-        delete next[dishId]
-        return next
-      })
+    if (!originalRow) {
+      setEditingIndex(null)
+      return
     }
+
+    setData((prev) => prev.map((r) => (r.dish_id === originalRow.dish_id ? originalRow : r)))
+    setDirtyMap((prev) => {
+      const next = { ...prev }
+      delete next[originalRow.dish_id]
+      return next
+    })
+    setValidationMap((prev) => {
+      const next = { ...prev }
+      delete next[originalRow.dish_id]
+      return next
+    })
     setEditingIndex(null)
   }
 
@@ -195,7 +198,7 @@ export default function PricingPage() {
         return next
       })
     } catch (err: any) {
-      toast.error(err.message)
+      toast.error(err.message || 'Failed to save')
     } finally {
       setLoading(false)
       setRowSaving((prev) => ({ ...prev, [row.dish_id]: false }))
@@ -224,22 +227,11 @@ export default function PricingPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl p-6 relative">
-      <div className="mb-6 rounded-2xl border border-amber-100 bg-amber-50/70 shadow-sm">
-        <div className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-amber-700">Pricing</p>
-            <h1 className="text-2xl font-semibold text-slate-900">Channel Pricing</h1>
-          </div>
-          <div className="flex w-full gap-2 md:w-auto">
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search dish..."
-              className="md:w-64"
-            />
-            <Button variant="outline">Sort</Button>
-          </div>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold">Channel Pricing</h1>
+        <div className="w-64">
+          <Input placeholder="Search dishes..." value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
       </div>
 
@@ -275,83 +267,100 @@ export default function PricingPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((d, i) => {
-                const isEditing = editingIndex === i
-                const isDirty = !!dirtyMap[d.dish_id]
-                const isSaving = !!rowSaving[d.dish_id]
+              <>
+                {pager.paged.map((d) => {
+                  const globalIndex = data.findIndex((item) => item.dish_id === d.dish_id)
+                  const isEditing = editingIndex === globalIndex
+                  const isDirty = !!dirtyMap[d.dish_id]
+                  const isSaving = !!rowSaving[d.dish_id]
 
-                return (
-                  <TableRow key={d.dish_id} className={`border-b transition ${isEditing ? 'bg-amber-50/60' : ''}`}>
-                    <TableCell className="p-3 font-medium text-slate-900">
-                      {d.dish_name}
-                      {isDirty && (
-                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-700">
-                          Edited
-                        </span>
-                      )}
-                    </TableCell>
+                  return (
+                    <TableRow key={d.dish_id} className={`border-b transition ${isEditing ? 'bg-amber-50/60' : ''}`}>
+                      <TableCell className="p-3 font-medium text-slate-900">
+                        {d.dish_name}
+                        {isDirty && (
+                          <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] uppercase tracking-wider text-amber-700">
+                            Edited
+                          </span>
+                        )}
+                      </TableCell>
 
-                    <TableCell className="p-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <span className="font-medium text-slate-700 tabular-nums">{money(d.cost)}</span>
-                        <button
-                          onClick={() => fetchBreakdown(d.dish_id, d.dish_name)}
-                          className="p-1 hover:bg-slate-100 rounded-md transition-colors group"
-                          title="View cost breakdown"
-                        >
-                          <Info className="w-4 h-4 text-slate-400 group-hover:text-slate-600" />
-                        </button>
-                      </div>
-                    </TableCell>
-
-                    {(['zomato', 'swiggy', 'direct'] as Channel[]).map((ch) => {
-                      const message = validationMap[d.dish_id]?.[ch] || null
-                      return (
-                        <TableCell key={ch} className="p-3 text-center">
-                          {isEditing ? (
-                            <div className="flex flex-col items-center gap-1">
-                              <Input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step="0.01"
-                                autoFocus={ch === 'zomato'}
-                                value={d[ch] ?? ''}
-                                onChange={(e) => updatePrice(i, ch, e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') saveRow(d)
-                                  if (e.key === 'Escape') cancelEdit()
-                                }}
-                                className={`w-28 text-right tabular-nums ${message ? 'border-amber-400 focus-visible:ring-amber-400' : ''}`}
-                              />
-                              {message && <p className="text-[11px] text-amber-600">{message}</p>}
-                            </div>
-                          ) : (
-                            <div className="text-sm font-medium tabular-nums text-slate-700">{money(d[ch])}</div>
-                          )}
-                        </TableCell>
-                      )
-                    })}
-
-                    <TableCell className="p-3 text-center">
-                      {isEditing ? (
-                        <div className="flex justify-center gap-1">
-                          <Button size="icon" onClick={() => saveRow(d)} disabled={isSaving || loading}>
-                            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
-                          </Button>
-                          <Button variant="outline" size="icon" onClick={cancelEdit}>
-                            <XCircle className="h-4 w-4" />
-                          </Button>
+                      <TableCell className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <span className="font-medium text-slate-700 tabular-nums">{money(d.cost)}</span>
+                          <button
+                            onClick={() => fetchBreakdown(d.dish_id, d.dish_name)}
+                            className="p-1 hover:bg-slate-100 rounded-md transition-colors group"
+                            title="View cost breakdown"
+                          >
+                            <Info className="w-4 h-4 text-slate-400 group-hover:text-slate-600" />
+                          </button>
                         </div>
-                      ) : (
-                        <Button variant="outline" size="icon" onClick={() => startEdit(i)}>
-                          <Info className="h-4 w-4" />
-                        </Button>
-                      )}
+                      </TableCell>
+
+                      {(['zomato', 'swiggy', 'direct'] as Channel[]).map((ch) => {
+                        const message = validationMap[d.dish_id]?.[ch] || null
+                        return (
+                          <TableCell key={ch} className="p-3 text-center">
+                            {isEditing ? (
+                              <div className="flex flex-col items-center gap-1">
+                                <Input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step="0.01"
+                                  autoFocus={ch === 'zomato'}
+                                  value={d[ch] ?? ''}
+                                  onChange={(e) => updatePrice(globalIndex, ch, e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') saveRow(d)
+                                    if (e.key === 'Escape') cancelEdit()
+                                  }}
+                                />
+                                {message && <p className="text-[11px] text-amber-600">{message}</p>}
+                              </div>
+                            ) : (
+                              <div className="text-sm font-medium tabular-nums text-slate-700">{money(d[ch])}</div>
+                            )}
+                          </TableCell>
+                        )
+                      })}
+
+                      <TableCell className="p-3 text-center">
+                        {isEditing ? (
+                          <div className="flex justify-center gap-1">
+                            <Button size="icon" onClick={() => saveRow(d)} disabled={isSaving || loading}>
+                              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
+                            </Button>
+                            <Button variant="outline" size="icon" onClick={cancelEdit}>
+                              <XCircle className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button variant="outline" size="icon" onClick={() => startEdit(globalIndex)}>
+                            <Info className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+
+                {filtered.length > pager.pageSize && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="p-3">
+                      <PaginationControls
+                        page={pager.page}
+                        setPage={pager.setPage}
+                        totalPages={pager.totalPages}
+                        fromRow={pager.fromRow}
+                        toRow={pager.toRow}
+                        totalCount={pager.totalCount}
+                      />
                     </TableCell>
                   </TableRow>
-                )
-              })
+                )}
+              </>
             )}
           </TableBody>
         </Table>

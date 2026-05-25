@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { usePagination, PaginationControls } from '@/components/ui/pagination'
 import {
   Dialog,
   DialogContent,
@@ -212,6 +213,11 @@ export default function SettingsPage() {
     return counts
   }, [products])
 
+  // Pagination hooks (always call hooks at top level)
+  const categoriesPager = usePagination(categories, 8)
+  const productsPager = usePagination(products, 10)
+  const vendorsPager = usePagination(filteredVendors, 8)
+
   const handleAddCategory = async () => {
     if (!tenantId) return toast.error('Select kitchen first')
     if (!categoryName.trim()) return toast.error('Enter category name')
@@ -253,7 +259,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
+    <div className="w-full space-y-6 p-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h1 className="text-2xl font-semibold text-slate-900">Settings & Master Data</h1>
         <p className="mt-1 text-sm text-slate-500">
@@ -318,14 +324,30 @@ export default function SettingsPage() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      categories.map((category) => (
-                        <TableRow key={category.id}>
-                          <TableCell className="font-medium text-slate-900">{category.name}</TableCell>
-                          <TableCell className="text-right tabular-nums text-slate-600">
-                            {productCounts.get(category.name) || 0}
-                          </TableCell>
-                        </TableRow>
-                      ))
+                      <>
+                        {categoriesPager.paged.map((category) => (
+                          <TableRow key={category.id}>
+                            <TableCell className="font-medium text-slate-900">{category.name}</TableCell>
+                            <TableCell className="text-right tabular-nums text-slate-600">
+                              {productCounts.get(category.name) || 0}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                        {categories.length > categoriesPager.pageSize && (
+                          <tr>
+                            <td colSpan={2} className="p-3">
+                              <PaginationControls
+                                page={categoriesPager.page}
+                                setPage={categoriesPager.setPage}
+                                totalPages={categoriesPager.totalPages}
+                                fromRow={categoriesPager.fromRow}
+                                toRow={categoriesPager.toRow}
+                                totalCount={categoriesPager.totalCount}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </>
                     )}
                   </TableBody>
                 </Table>
@@ -367,17 +389,33 @@ export default function SettingsPage() {
                           </TableCell>
                         </TableRow>
                       ) : (
-                        products.map((product) => (
-                          <TableRow key={product.id}>
-                            <TableCell className="font-medium text-slate-900">{product.name}</TableCell>
-                            <TableCell>{product.category_name || '-'}</TableCell>
-                            <TableCell>{product.unit}</TableCell>
-                            <TableCell className="text-right tabular-nums">{product.base_limit}</TableCell>
-                            <TableCell className="text-right tabular-nums text-slate-600">
-                              {product.current_stock}
-                            </TableCell>
-                          </TableRow>
-                        ))
+                        <>
+                          {productsPager.paged.map((product) => (
+                            <TableRow key={product.id}>
+                              <TableCell className="font-medium text-slate-900">{product.name}</TableCell>
+                              <TableCell>{product.category_name || '-'}</TableCell>
+                              <TableCell>{product.unit}</TableCell>
+                              <TableCell className="text-right tabular-nums">{product.base_limit}</TableCell>
+                              <TableCell className="text-right tabular-nums text-slate-600">
+                                {product.current_stock}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                          {products.length > productsPager.pageSize && (
+                            <tr>
+                              <td colSpan={5} className="p-3">
+                                <PaginationControls
+                                  page={productsPager.page}
+                                  setPage={productsPager.setPage}
+                                  totalPages={productsPager.totalPages}
+                                  fromRow={productsPager.fromRow}
+                                  toRow={productsPager.toRow}
+                                  totalCount={productsPager.totalCount}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                        </>
                       )}
                     </TableBody>
                   </Table>
@@ -426,14 +464,30 @@ export default function SettingsPage() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredVendors.map((vendor) => (
-                        <TableRow key={`${vendor.name}-${vendor.phone}`}>
-                          <TableCell className="font-medium text-slate-900">{vendor.name}</TableCell>
-                          <TableCell>{vendor.phone || '-'}</TableCell>
-                          <TableCell>{formatDate(vendor.last_seen)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{vendor.invoice_count}</TableCell>
-                        </TableRow>
-                      ))
+                      <>
+                        {vendorsPager.paged.map((vendor) => (
+                          <TableRow key={`${vendor.name}-${vendor.phone}`}>
+                            <TableCell className="font-medium text-slate-900">{vendor.name}</TableCell>
+                            <TableCell>{vendor.phone || '-'}</TableCell>
+                            <TableCell>{formatDate(vendor.last_seen)}</TableCell>
+                            <TableCell className="text-right tabular-nums">{vendor.invoice_count}</TableCell>
+                          </TableRow>
+                        ))}
+                        {filteredVendors.length > vendorsPager.pageSize && (
+                          <tr>
+                            <td colSpan={4} className="p-3">
+                              <PaginationControls
+                                page={vendorsPager.page}
+                                setPage={vendorsPager.setPage}
+                                totalPages={vendorsPager.totalPages}
+                                fromRow={vendorsPager.fromRow}
+                                toRow={vendorsPager.toRow}
+                                totalCount={vendorsPager.totalCount}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </>
                     )}
                   </TableBody>
                 </Table>

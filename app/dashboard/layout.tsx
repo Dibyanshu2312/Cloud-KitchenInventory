@@ -139,16 +139,16 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-gray-50">
 
       {/* SIDEBAR */}
-      <aside className="w-64 bg-white border-r hidden md:flex flex-col">
+      <aside className="hidden h-screen w-64 shrink-0 flex-col border-r bg-white md:flex">
         <div className="p-6 flex items-center gap-2 border-b">
           <ChefHat className="h-5 w-5 text-primary" />
           <h2 className="font-bold">KitchenOS</h2>
         </div>
 
-        <nav className="p-4">
+        <nav className="flex-1 overflow-y-auto p-4">
           {navSections.map((section) => (
             <div key={section.title} className="mb-4">
               <p className="px-3 pb-2 text-[11px] font-semibold tracking-widest text-gray-400 uppercase">
@@ -178,13 +178,25 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             </div>
           ))}
         </nav>
+
+        <div className="border-t p-4">
+          <div className="mb-3 text-xs text-gray-500">
+            <p className="font-medium text-gray-900">Logged in</p>
+            <p className="truncate">{user?.email}</p>
+          </div>
+
+          <Button variant="ghost" className="w-full justify-start px-3" onClick={handleLogout}>
+            <LogOut className="mr-2 h-4 w-4" />
+            Logout
+          </Button>
+        </div>
       </aside>
 
       {/* MAIN */}
-      <main className="flex-1 flex flex-col">
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
 
         {/* TOPBAR */}
-        <div className="flex justify-between items-center px-6 py-4 border-b bg-white">
+        <div className="flex items-center justify-between border-b bg-white px-6 py-4">
 
           {/* LEFT */}
           <div className="flex items-center gap-3">
@@ -212,20 +224,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
 
           {/* RIGHT */}
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-sm font-medium">Logged in</p>
-              <p className="text-xs text-gray-500">{user?.email}</p>
-            </div>
-
-            <Button variant="ghost" size="icon" onClick={handleLogout}>
-              <LogOut className="h-4 w-4" />
-            </Button>
-          </div>
+          <div />
         </div>
 
         {/* CONTENT */}
-        <div className="p-6 max-w-7xl mx-auto w-full">
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
           {children}
         </div>
 
