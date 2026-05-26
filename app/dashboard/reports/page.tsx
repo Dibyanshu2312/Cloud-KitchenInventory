@@ -604,7 +604,7 @@ export default function ReportsPage() {
             </TabsList>
 
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2">
+              <div className="flex items-center gap-2 rounded-full ">
                 <DateRangePicker
                   fromIso={toIsoDate(startDate)}
                   toIso={toIsoDate(endDate)}

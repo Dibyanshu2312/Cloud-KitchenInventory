@@ -553,14 +553,14 @@ export default function DishesPage() {
                   </TableCell>
                   <TableCell className="px-4 py-4">
                     <div className="flex flex-wrap gap-2">
-                      <Badge variant={dish.zomato_active ? 'default' : 'secondary'}>
-                        Zomato {dish.zomato_active ? 'Active' : 'Inactive'}
+                      <Badge className={dish.zomato_active ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'}>
+                        Zomato
                       </Badge>
-                      <Badge variant={dish.swiggy_active ? 'default' : 'secondary'}>
-                        Swiggy {dish.swiggy_active ? 'Active' : 'Inactive'}
+                      <Badge className={dish.swiggy_active ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'}>
+                        Swiggy
                       </Badge>
-                      <Badge variant={dish.direct_active ? 'default' : 'secondary'}>
-                        Personal {dish.direct_active ? 'Active' : 'Inactive'}
+                      <Badge className={dish.direct_active ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'}>
+                        Personal
                       </Badge>
                     </div>
                   </TableCell>
@@ -823,9 +823,10 @@ export default function DishesPage() {
                                       }`}
                                     />
                                   </button>
-                                  <Badge variant={isActive ? 'default' : 'secondary'}>
-                                    {isActive ? 'Active' : 'Inactive'}
-                                  </Badge>
+                                  <span
+                                    aria-hidden
+                                    className={`inline-block h-3 w-7 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`}
+                                  />
                                 </div>
                               </div>
 
