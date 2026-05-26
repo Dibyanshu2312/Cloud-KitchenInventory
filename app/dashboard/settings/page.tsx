@@ -30,7 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Loader2, Package, Plus, Tags } from 'lucide-react'
+import { Loader2, Package, Plus, Tags, Edit2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 type Category = {
@@ -82,9 +82,13 @@ export default function SettingsPage() {
   const [categoriesLoading, setCategoriesLoading] = useState(true)
   const [productsLoading, setProductsLoading] = useState(true)
 
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
+  const [editingProductId, setEditingProductId] = useState<string | null>(null)
+
   const [vendors, setVendors] = useState<VendorRow[]>([])
   const [vendorQuery, setVendorQuery] = useState('')
   const [vendorLoading, setVendorLoading] = useState(true)
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('__all__')
 
   const fetchCategories = async () => {
     if (!tenantId) return
@@ -213,23 +217,43 @@ export default function SettingsPage() {
     return counts
   }, [products])
 
+  const selectedCategoryLabel = useMemo(
+    () => categories.find((category) => category.id === selectedCategory)?.name || 'Select category',
+    [categories, selectedCategory]
+  )
+
+  const filteredProducts = useMemo(() => {
+    if (selectedCategoryFilter === '__all__') return products
+    const categoryName = categories.find((category) => category.id === selectedCategoryFilter)?.name
+
+    if (!categoryName) return products
+
+    return products.filter((product) => product.category_name === categoryName)
+  }, [categories, products, selectedCategoryFilter])
+
   // Pagination hooks (always call hooks at top level)
   const categoriesPager = usePagination(categories, 8)
-  const productsPager = usePagination(products, 10)
+  const productsPager = usePagination(filteredProducts, 10)
   const vendorsPager = usePagination(filteredVendors, 8)
 
   const handleAddCategory = async () => {
     if (!tenantId) return toast.error('Select kitchen first')
     if (!categoryName.trim()) return toast.error('Enter category name')
 
-    const { error } = await supabase.from('categories').insert({
-      name: categoryName.trim(),
-      tenant_id: tenantId,
-    })
+    if (editingCategoryId) {
+      const { error } = await supabase.from('categories').update({ name: categoryName.trim() }).eq('id', editingCategoryId)
+      if (error) return toast.error(error.message)
+      toast.success('Category updated')
+      setEditingCategoryId(null)
+    } else {
+      const { error } = await supabase.from('categories').insert({
+        name: categoryName.trim(),
+        tenant_id: tenantId,
+      })
+      if (error) return toast.error(error.message)
+      toast.success('Category added')
+    }
 
-    if (error) return toast.error(error.message)
-
-    toast.success('Category added')
     setCategoryName('')
     setCategoryDialogOpen(false)
     fetchCategories()
@@ -239,17 +263,32 @@ export default function SettingsPage() {
     if (!tenantId) return toast.error('Select kitchen first')
     if (!productName.trim() || !selectedCategory) return toast.error('Fill all fields')
 
-    const { error } = await supabase.rpc('add_product', {
-      p_tenant_id: tenantId,
-      p_name: productName.trim(),
-      p_unit: unit.trim() || 'kg',
-      p_base_limit: Number(baseLimit) || 0,
-      p_category_id: selectedCategory,
-    })
+    if (editingProductId) {
+      const { error } = await supabase.from('products').update({
+        name: productName.trim(),
+        unit: unit.trim() || 'kg',
+        base_limit: Number(baseLimit) || 0,
+        category_id: selectedCategory,
+      }).eq('id', editingProductId)
 
-    if (error) return toast.error(error.message)
+      if (error) return toast.error(error.message)
 
-    toast.success('Product added')
+      toast.success('Product updated')
+      setEditingProductId(null)
+    } else {
+      const { error } = await supabase.rpc('add_product', {
+        p_tenant_id: tenantId,
+        p_name: productName.trim(),
+        p_unit: unit.trim() || 'kg',
+        p_base_limit: Number(baseLimit) || 0,
+        p_category_id: selectedCategory,
+      })
+
+      if (error) return toast.error(error.message)
+
+      toast.success('Product added')
+    }
+
     setProductName('')
     setUnit('kg')
     setBaseLimit('')
@@ -257,6 +296,26 @@ export default function SettingsPage() {
     setProductDialogOpen(false)
     fetchProducts()
   }
+
+  const handleEditCategory = (category: Category) => {
+    setCategoryName(category.name)
+    setEditingCategoryId(category.id)
+    setCategoryDialogOpen(true)
+  }
+
+  const handleEditProduct = (product: any) => {
+    setProductName(product.name)
+    setUnit(product.unit || 'kg')
+    setBaseLimit(String(product.base_limit || ''))
+    const categoryMatch = categories.find((c) => c.name === product.category_name)
+    setSelectedCategory(categoryMatch ? categoryMatch.id : '')
+    setEditingProductId(product.id)
+    setProductDialogOpen(true)
+  }
+
+  useEffect(() => {
+    productsPager.setPage(1)
+  }, [productsPager.setPage, selectedCategoryFilter])
 
   return (
     <div className="w-full space-y-6 p-6">
@@ -303,6 +362,7 @@ export default function SettingsPage() {
                     <TableRow>
                       <TableHead>Category</TableHead>
                       <TableHead className="text-right">Products</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -315,11 +375,14 @@ export default function SettingsPage() {
                           <TableCell>
                             <div className="ml-auto h-3 w-10 animate-pulse rounded bg-slate-200" />
                           </TableCell>
+                          <TableCell>
+                            <div className="ml-auto h-3 w-10 animate-pulse rounded bg-slate-200" />
+                          </TableCell>
                         </TableRow>
                       ))
                     ) : categories.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={2} className="p-6 text-center text-slate-500">
+                        <TableCell colSpan={3} className="p-6 text-center text-slate-500">
                           No categories found.
                         </TableCell>
                       </TableRow>
@@ -331,11 +394,16 @@ export default function SettingsPage() {
                             <TableCell className="text-right tabular-nums text-slate-600">
                               {productCounts.get(category.name) || 0}
                             </TableCell>
+                            <TableCell className="text-right">
+                              <Button variant="ghost" onClick={() => handleEditCategory(category)} className="p-2">
+                                <Edit2 className="h-4 w-4 text-slate-600" />
+                              </Button>
+                            </TableCell>
                           </TableRow>
                         ))}
                         {categories.length > categoriesPager.pageSize && (
                           <tr>
-                            <td colSpan={2} className="p-3">
+                            <td colSpan={3} className="p-3">
                               <PaginationControls
                                 page={categoriesPager.page}
                                 setPage={categoriesPager.setPage}
@@ -357,18 +425,49 @@ export default function SettingsPage() {
             <Card>
               <CardHeader className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                 <CardTitle>Product List</CardTitle>
-                <span className="text-sm text-slate-500">{products.length} total</span>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                  <span className="text-sm text-slate-500">
+                    {filteredProducts.length} total
+                  </span>
+                  <Select
+                    value={selectedCategoryFilter}
+                    onValueChange={(value) => setSelectedCategoryFilter(value ?? '__all__')}
+                  >
+                    <SelectTrigger className="w-full sm:w-44">
+                      <span
+                        className={
+                          selectedCategoryFilter && selectedCategoryFilter !== '__all__'
+                            ? 'text-foreground'
+                            : 'text-muted-foreground'
+                        }
+                      >
+                        {selectedCategoryFilter === '__all__'
+                          ? 'Show by category'
+                          : categories.find((c) => c.id === selectedCategoryFilter)?.name || 'Unknown'}
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Show by category</SelectItem>
+                      {categories.map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Product</TableHead>
-                        <TableHead>Category</TableHead>
-                        <TableHead>Unit</TableHead>
-                        <TableHead className="text-right">Base Limit</TableHead>
-                        <TableHead className="text-right">Stock</TableHead>
+                          <TableHead>Product</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead>Unit</TableHead>
+                          <TableHead className="text-right">Base Limit</TableHead>
+                          <TableHead className="text-right">Stock</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -378,16 +477,17 @@ export default function SettingsPage() {
                             <TableCell><div className="h-3 w-32 animate-pulse rounded bg-slate-200" /></TableCell>
                             <TableCell><div className="h-3 w-24 animate-pulse rounded bg-slate-200" /></TableCell>
                             <TableCell><div className="h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
-                            <TableCell><div className="ml-auto h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
-                            <TableCell><div className="ml-auto h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
+                              <TableCell><div className="ml-auto h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
+                              <TableCell><div className="ml-auto h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
+                              <TableCell><div className="ml-auto h-3 w-10 animate-pulse rounded bg-slate-200" /></TableCell>
                           </TableRow>
                         ))
                       ) : products.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={5} className="p-6 text-center text-slate-500">
-                            No products found.
-                          </TableCell>
-                        </TableRow>
+                          <TableRow>
+                            <TableCell colSpan={6} className="p-6 text-center text-slate-500">
+                              No products found.
+                            </TableCell>
+                          </TableRow>
                       ) : (
                         <>
                           {productsPager.paged.map((product) => (
@@ -399,11 +499,16 @@ export default function SettingsPage() {
                               <TableCell className="text-right tabular-nums text-slate-600">
                                 {product.current_stock}
                               </TableCell>
+                              <TableCell className="text-right">
+                                <Button variant="ghost" onClick={() => handleEditProduct(product)} className="p-2">
+                                  <Edit2 className="h-4 w-4 text-slate-600" />
+                                </Button>
+                              </TableCell>
                             </TableRow>
                           ))}
                           {products.length > productsPager.pageSize && (
                             <tr>
-                              <td colSpan={5} className="p-3">
+                                <td colSpan={6} className="p-3">
                                 <PaginationControls
                                   page={productsPager.page}
                                   setPage={productsPager.setPage}
@@ -549,7 +654,9 @@ export default function SettingsPage() {
               onValueChange={(value) => setSelectedCategory(value ?? '')}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select category" />
+                <span className={selectedCategory ? 'text-foreground' : 'text-muted-foreground'}>
+                  {selectedCategoryLabel}
+                </span>
               </SelectTrigger>
               <SelectContent>
                 {categories.length === 0 ? (

@@ -176,6 +176,20 @@ const buildDateRange = (start: Date, end: Date) => {
 const formatKey = (date: Date) =>
   `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 
+const getIsoDateKey = (value: string) => value.slice(0, 10)
+
+const parsePayoutAmount = (value: number | string | null) => {
+  const parsed = Number.parseFloat(String(value ?? 0).replace(/,/g, ''))
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+const getPayoutDateKey = (row: { end_date?: string | null; start_date?: string | null; created_at?: string | null }) => {
+  if (row.end_date) return getIsoDateKey(row.end_date)
+  if ((row as any).start_date) return getIsoDateKey((row as any).start_date)
+  if ((row as any).created_at) return getIsoDateKey((row as any).created_at)
+  return null
+}
+
 const payoutColumns = [
   { key: 'zomato', label: 'Zomato' },
   { key: 'swiggy', label: 'Swiggy' },
@@ -213,7 +227,7 @@ export default function ReportsPage() {
     const grouped = new Map<string, PayoutTableRow>()
 
     payoutHistory.forEach((row) => {
-      const dateKey = row.end_date
+      const dateKey = getIsoDateKey(row.end_date)
       const current = grouped.get(dateKey) || {
         dateKey,
         displayDate: formatFromIso(dateKey),
@@ -225,7 +239,7 @@ export default function ReportsPage() {
 
       const columnKey = normalizePayoutChannel(row.channel)
       if (columnKey) {
-        current[columnKey] += Number(row.received_amount || 0)
+        current[columnKey] += parsePayoutAmount(row.received_amount)
       }
 
       grouped.set(dateKey, current)
@@ -276,6 +290,8 @@ export default function ReportsPage() {
     setIsLoading(true)
 
     try {
+      const startDateKey = toIsoDate(normalizedStart) || ''
+      const endDateKey = toIsoDate(normalizedEnd) || ''
       const [ordersRes, purchasesRes, payoutsRes, expensesRes] = await Promise.all([
         supabase
           .from('orders')
@@ -292,10 +308,9 @@ export default function ReportsPage() {
           .lte('created_at', endIso),
         supabase
           .from('payouts')
-          .select('end_date, received_amount')
+          .select('end_date, received_amount, start_date, created_at')
           .eq('tenant_id', tenantId)
-          .gte('end_date', toIsoDate(normalizedStart) || '')
-          .lte('end_date', toIsoDate(normalizedEnd) || ''),
+          .order('end_date', { ascending: true }),
         supabase
           .from('expenses')
           .select('expense_date, amount')
@@ -318,6 +333,7 @@ export default function ReportsPage() {
       const purchases = (purchasesRes.data || []) as PurchaseRow[]
       const payouts = (payoutsRes.data || []) as PayoutRow[]
       const expenses = (expensesRes.data || []) as ExpenseRow[]
+      // startDateKey and endDateKey were computed earlier for the payouts query
 
       const salesByDay: Record<string, number> = {}
       const totalCostByDay: Record<string, number> = {}
@@ -356,8 +372,11 @@ export default function ReportsPage() {
       })
 
       payouts.forEach((row) => {
-        const dateKey = row.end_date
-        payoutsByDay[dateKey] = (payoutsByDay[dateKey] || 0) + Number(row.received_amount || 0)
+        const dateKey = getPayoutDateKey(row)
+        if (!dateKey) return
+        if (dateKey < startDateKey || dateKey > endDateKey) return
+        const value = parsePayoutAmount((row as any).received_amount)
+        payoutsByDay[dateKey] = (payoutsByDay[dateKey] || 0) + value
       })
 
       expenses.forEach((row) => {
@@ -539,11 +558,15 @@ export default function ReportsPage() {
           .from('payouts')
           .select('id, channel, start_date, end_date, received_amount, status, created_at')
           .eq('tenant_id', tenantId)
-          .gte('end_date', startIso)
-          .lte('end_date', endIso)
+          .order('end_date', { ascending: true })
 
         if (error) throw error
-        setPayoutHistory((data || []) as PayoutRow[])
+        const payoutRows = ((data || []) as PayoutRow[]).filter((row) => {
+          const dateKey = getPayoutDateKey(row)
+          if (!dateKey) return false
+          return dateKey >= startIso.slice(0, 10) && dateKey <= endIso.slice(0, 10)
+        })
+        setPayoutHistory(payoutRows)
       } catch (err: any) {
         toast.error(err?.message || 'Failed to load payout history')
         setPayoutHistory([])
