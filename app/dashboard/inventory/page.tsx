@@ -7,8 +7,8 @@ import { toast } from 'sonner'
 
 // UI Components
 import { Input } from '@/components/ui/input'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -20,14 +20,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import {
   Table,
   TableBody,
@@ -41,10 +33,9 @@ import {
 import {
   AlertTriangle,
   Edit2,
-  Clock,
+  Info,
   Loader2,
   Package,
-  MoreHorizontal,
   Search,
 } from 'lucide-react'
 
@@ -93,6 +84,7 @@ export default function InventoryPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [query, setQuery] = useState('')
   const [initialLoading, setInitialLoading] = useState(true)
+  const [lowStockCount, setLowStockCount] = useState<number | null>(null)
 
   // Pagination State
   const [page, setPage] = useState(1)
@@ -170,10 +162,44 @@ export default function InventoryPage() {
     setInitialLoading(false)
   }
 
+  const fetchLowStockCount = async () => {
+    if (!tenantId) return
+
+    const { data, error } = await supabase
+      .from('products')
+      .select('current_stock, base_limit')
+      .eq('tenant_id', tenantId)
+
+    if (error) {
+      toast.error(error.message)
+      setLowStockCount(null)
+      return
+    }
+
+    const rows = (data || []) as Array<{
+      current_stock: number | null
+      base_limit: number | null
+    }>
+
+    const count = rows.reduce<number>((total, product) => {
+      const currentStock = Number(product.current_stock) || 0
+      const baseLimit = Number(product.base_limit) || 0
+
+      return currentStock <= baseLimit ? total + 1 : total
+    }, 0)
+
+    setLowStockCount(count)
+  }
+
   useEffect(() => {
     if (tenantId) fetchProducts()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, page, query])
+
+  useEffect(() => {
+    if (tenantId) fetchLowStockCount()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId])
 
   useEffect(() => {
     setPage(1)
@@ -229,9 +255,9 @@ export default function InventoryPage() {
     toast.success('Product updated successfully')
     setEditingProduct(null)
     fetchProducts()
+    fetchLowStockCount()
   }
 
-  const lowStock = products.filter((p) => p.current_stock <= p.base_limit)
   const fromRow = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
   const toRow = Math.min(page * pageSize, totalCount)
 
@@ -257,12 +283,12 @@ export default function InventoryPage() {
       </div>
 
       {/* Low Stock Alert */}
-      {lowStock.length > 0 && (
+      {lowStockCount !== null && lowStockCount > 0 && (
         <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-800">
           <AlertTriangle className="h-4 w-4 stroke-red-600" />
           <AlertTitle className="text-red-800 font-semibold">Low Stock Warning</AlertTitle>
           <AlertDescription className="text-red-700">
-            You have {lowStock.length} item(s) running below their designated base limit.
+            You have {lowStockCount} item(s) running below their designated base limit.
           </AlertDescription>
         </Alert>
       )}
@@ -278,7 +304,7 @@ export default function InventoryPage() {
                 <TableHead>Stock</TableHead>
                 <TableHead className="text-right">Unit Price</TableHead>
                 <TableHead className="text-right">Purchase Price</TableHead>
-                <TableHead className="text-right w-20">Actions</TableHead>
+                <TableHead className="text-right w-24">Actions</TableHead>
               </TableRow>
             </TableHeader>
 
@@ -345,30 +371,26 @@ export default function InventoryPage() {
                       {money(p.purchase_price)}
                     </TableCell>
                     <TableCell className="text-right">
-                      {/* Action Dropdown */}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          className={buttonVariants({
-                            variant: 'ghost',
-                            size: 'icon-sm',
-                          })}
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => openHistoryModal(p)}
+                          title="View purchase history"
+                          aria-label={`View purchase history for ${p.name}`}
                         >
-                          <span className="sr-only">Open menu</span>
-                          <MoreHorizontal className="h-4 w-4" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
-                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => openHistoryModal(p)}>
-                            <Clock className="mr-2 h-4 w-4 text-slate-500" />
-                            View History
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleEdit(p)}>
-                            <Edit2 className="mr-2 h-4 w-4 text-slate-500" />
-                            Edit Product
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                          <Info className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => handleEdit(p)}
+                          title="Edit product"
+                          aria-label={`Edit product ${p.name}`}
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))

@@ -90,6 +90,7 @@ const formatMonthLabel = (monthValue: string) => {
   return format(monthDate, 'LLLL yyyy')
 }
 
+
 const formatDateKey = (date: Date) => format(date, 'yyyy-MM-dd')
 
 const formatDisplayDate = (value: string) => format(new Date(value), 'dd MMM yyyy')
@@ -160,6 +161,7 @@ export default function DashboardHome() {
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [expenses, setExpenses] = useState<ExpenseRow[]>([])
   const [purchases, setPurchases] = useState<PurchaseRow[]>([])
+  const [totalPayouts, setTotalPayouts] = useState<number>(0)
   const [products, setProducts] = useState<ProductRow[]>([])
   const [topDishes, setTopDishes] = useState<DishStat[]>([])
 
@@ -175,7 +177,7 @@ export default function DashboardHome() {
         const monthStartIso = monthStart.toISOString()
         const monthEndIso = monthEnd.toISOString()
 
-        const [ordersRes, expensesRes, purchasesRes, productsRes] = await Promise.all([
+        const [ordersRes, expensesRes, purchasesRes, productsRes, payoutsRes] = await Promise.all([
           supabase.rpc('get_orders', { p_tenant_id: tenantId }),
           supabase
             .from('expenses')
@@ -197,12 +199,19 @@ export default function DashboardHome() {
             .select('id, name, unit, current_stock, base_limit')
             .eq('tenant_id', tenantId)
             .order('current_stock', { ascending: true }),
+          supabase
+            .from('payouts')
+            .select('end_date, received_amount')
+            .eq('tenant_id', tenantId)
+            .gte('end_date', format(monthStart, 'yyyy-MM-dd'))
+            .lte('end_date', format(monthEnd, 'yyyy-MM-dd')),
         ])
 
         if (ordersRes.error) throw ordersRes.error
         if (expensesRes.error) throw expensesRes.error
         if (purchasesRes.error) throw purchasesRes.error
         if (productsRes.error) throw productsRes.error
+        if (payoutsRes.error) throw payoutsRes.error
 
         const parsedOrders = ((ordersRes.data || []) as OrderRow[])
           .map((order: OrderRow) => ({
@@ -231,6 +240,14 @@ export default function DashboardHome() {
           current_stock: Number(product.current_stock) || 0,
           base_limit: Number(product.base_limit) || 0,
         }))
+
+        const monthPayouts = (payoutsRes.data || []).map((p: { end_date: string; received_amount: number | null }) => {
+          const raw = p.received_amount ?? 0
+          const parsed = parseFloat(String(raw).replace(/,/g, ''))
+          return Number.isFinite(parsed) ? parsed : 0
+        })
+
+        const payoutsSum = monthPayouts.reduce((s: number, v: number) => s + v, 0)
 
         const itemResults = await Promise.all(
           parsedOrders.map(async (order: OrderRow) => {
@@ -270,6 +287,7 @@ export default function DashboardHome() {
         setOrders(parsedOrders)
         setExpenses(monthExpenses)
         setPurchases(monthPurchases)
+        setTotalPayouts(payoutsSum)
         setProducts(monthProducts)
         setTopDishes(Array.from(dishMap.values()).sort((left, right) => right.quantity - left.quantity).slice(0, 5))
       } catch (error: unknown) {
@@ -323,7 +341,7 @@ export default function DashboardHome() {
   )
 
   const metrics = useMemo(() => {
-    const totalRevenue = orders.reduce((sum, order) => sum + order.net_amount, 0)
+    const totalRevenue = totalPayouts
     const totalExpenses = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0)
     const totalStockPurchases = purchases.reduce(
       (sum, purchase) => sum + Math.abs(Number(purchase.quantity_change || 0)) * Number(purchase.purchase_price_snapshot || 0),
@@ -336,7 +354,7 @@ export default function DashboardHome() {
       totalExpenses,
       totalStockPurchases,
     }
-  }, [orders, expenses, purchases])
+  }, [orders, expenses, purchases, totalPayouts])
 
   const averageSales = useMemo(() => {
     const nonZeroDays = dailySales.filter((point) => point.value > 0)
@@ -344,6 +362,19 @@ export default function DashboardHome() {
 
     return nonZeroDays.reduce((sum, point) => sum + point.value, 0) / nonZeroDays.length
   }, [dailySales])
+
+  const lowStockProducts = useMemo(() => {
+    return products
+      .filter((product) => product.current_stock <= product.base_limit)
+      .sort((left, right) => {
+        const leftGap = left.base_limit - left.current_stock
+        const rightGap = right.base_limit - right.current_stock
+        if (rightGap !== leftGap) return rightGap - leftGap
+        return left.name.localeCompare(right.name)
+      })
+  }, [products])
+
+  const lowStockPreview = useMemo(() => lowStockProducts.slice(0, 5), [lowStockProducts])
 
   const peakSalesDay = useMemo(
     () => dailySales.reduce<DailySalesPoint | null>((peak, point) => (!peak || point.value > peak.value ? point : peak), null),
@@ -354,6 +385,7 @@ export default function DashboardHome() {
   const recentSales = useMemo(() => orders.slice(0, 5), [orders])
   const selectedDate = useMemo(() => new Date(`${selectedMonth}-01T00:00:00`), [selectedMonth])
   const selectedMonthIndex = selectedDate.getMonth()
+  const selectedMonthName = monthNames[selectedMonthIndex]
   const selectedYear = selectedDate.getFullYear()
   const yearOptions = useMemo(() => {
     const currentYear = new Date().getFullYear()
@@ -388,13 +420,13 @@ export default function DashboardHome() {
           <div className="space-y-2">
             <p className="text-[11px] uppercase tracking-[0.24em] text-slate-400">Month</p>
             <div className="flex items-center gap-2">
-              <Select value={String(selectedMonthIndex)} onValueChange={(value) => setMonthIndex(Number(value))}>
+              <Select value={selectedMonthName} onValueChange={(value) => setMonthIndex(monthNames.indexOf(value as (typeof monthNames)[number]))}>
                 <SelectTrigger className="w-37.5 bg-slate-50">
                   <SelectValue placeholder="Month" />
                 </SelectTrigger>
                 <SelectContent>
-                  {monthNames.map((month, index) => (
-                    <SelectItem key={month} value={String(index)}>
+                  {monthNames.map((month) => (
+                    <SelectItem key={month} value={month}>
                       {month}
                     </SelectItem>
                   ))}
@@ -429,7 +461,7 @@ export default function DashboardHome() {
             <MetricCard title="Stock purchases" value={money(metrics.totalStockPurchases)} icon={Package} hint="Inventory purchases in rupees" tone="blue" />
           </section>
 
-          <section className="grid gap-3">
+          <section className="grid gap-3 xl:grid-cols-2">
             <Card className="border border-slate-200/70 bg-white/95 shadow-[0_24px_64px_-48px_rgba(15,23,42,0.45)]">
               <CardHeader className="border-b border-slate-100 pb-4">
                 <CardTitle className="text-lg text-slate-950">Top selling dishes</CardTitle>
@@ -474,6 +506,61 @@ export default function DashboardHome() {
                     )}
                   </TableBody>
                 </Table>
+              </CardContent>
+            </Card>
+
+            <Card className="border border-slate-200/70 bg-white/95 shadow-[0_24px_64px_-48px_rgba(15,23,42,0.45)]">
+              <CardHeader className="border-b border-slate-100 pb-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <CardTitle className="text-lg text-slate-950">Low stock</CardTitle>
+                    <p className="text-sm text-slate-500">Products needing refill</p>
+                  </div>
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                  <p>{lowStockProducts.length}</p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+       
+                <div className="overflow-hidden rounded-3xl border border-slate-200">
+                  <Table>
+                    <TableHeader className="bg-slate-50/80 text-xs uppercase tracking-[0.18em] text-slate-400">
+                      <TableRow>
+                        <TableHead className="px-5 py-3">Product</TableHead>
+                        <TableHead className="px-5 py-3 text-right">Stock</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {lowStockPreview.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={2} className="px-5 py-8 text-center text-slate-500">
+                            No low stock products found.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        lowStockPreview.map((product, index) => (
+                          <TableRow key={product.id} className="hover:bg-slate-50/50">
+                            <TableCell className="px-5 py-4">
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-100 text-[10px] font-semibold text-rose-700">
+                                  {index + 1}
+                                </div>
+                                <div>
+                                  <p className="font-medium text-slate-900">{product.name}</p>
+                                  <p className="text-xs text-slate-500">Limit {product.base_limit}</p>
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell className="px-5 py-4 text-right tabular-nums font-medium text-rose-700">
+                              {product.current_stock}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
               </CardContent>
             </Card>
           </section>
