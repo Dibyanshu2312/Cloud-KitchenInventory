@@ -20,7 +20,7 @@ type DatePickerProps = {
 export function DatePicker({ value, onChange, placeholder = 'Pick a date', id, className }: DatePickerProps) {
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="outline" id={id} className={cn("h-10 w-full justify-start text-left font-normal rounded-lg border-slate-200 bg-white hover:bg-slate-50", className)} />}>
+      <PopoverTrigger render={<Button variant="outline" id={id} className={cn("h-10 w-full justify-start text-left font-normal rounded-lg border-slate-200 bg-white hover:bg-slate-50 focus-visible:ring-0 focus-visible:outline-none", className)} />}>
         <CalendarIcon className="mr-2 h-4 w-4" />
         {value ? format(new Date(value), 'dd/MM/yy') : <span className="text-slate-400">{placeholder}</span>}
       </PopoverTrigger>
@@ -55,7 +55,7 @@ export function DateRangePicker({ fromIso, toIso, onChange, className }: DateRan
 
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="outline" className={cn("justify-start px-2.5 font-normal", className)} />}>
+      <PopoverTrigger render={<Button variant="outline" className={cn("justify-start px-2.5 font-normal focus-visible:ring-0 focus-visible:outline-none", className)} />}>
         <CalendarIcon className="mr-2 h-4 w-4" />
         <span className={fromIso ? undefined : 'text-slate-400'}>{display}</span>
       </PopoverTrigger>
