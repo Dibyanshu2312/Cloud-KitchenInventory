@@ -38,6 +38,7 @@ type CartItem = {
   dish_id: string
   dish_name: string
   selling_price_snapshot: number
+  cost_snapshot?: number
   quantity: number
 }
 
@@ -230,6 +231,7 @@ export default function PosPage() {
           dish_id: dish.dish_id,
           dish_name: dish.dish_name,
           selling_price_snapshot: price,
+          cost_snapshot: dish.cost,
           quantity: 1,
         },
       ]
@@ -253,6 +255,21 @@ export default function PosPage() {
   const grossAmount = useMemo(
     () => cart.reduce((sum, i) => sum + i.selling_price_snapshot * i.quantity, 0),
     [cart]
+  )
+
+  const menuCostByDishId = useMemo(
+    () => new Map(menu.map((dish) => [dish.dish_id, dish.cost])),
+    [menu]
+  )
+
+  const totalOrderCost = useMemo(
+    () =>
+      cart.reduce(
+        (sum, item) =>
+          sum + (item.cost_snapshot ?? menuCostByDishId.get(item.dish_id) ?? 0) * item.quantity,
+        0
+      ),
+    [cart, menuCostByDishId]
   )
 
   const discountValue = Number(discount) || 0
@@ -494,10 +511,15 @@ export default function PosPage() {
               )}
 
               <div className="space-y-3 border-t pt-4">
+                 <div className="flex items-center justify-between text-sm text-slate-600">
+                  <span>Total Cost</span>
+                  <span className="font-medium text-slate-900">{money(totalOrderCost)}</span>
+                </div>
                 <div className="flex items-center justify-between text-sm text-slate-600">
-                  <span>Gross</span>
+                  <span>Total Amount</span>
                   <span className="font-medium text-slate-900">{money(grossAmount)}</span>
                 </div>
+               
                 <div className="space-y-2">
                   <label className="text-xs text-slate-500">Discount (optional)</label>
                   <Input
