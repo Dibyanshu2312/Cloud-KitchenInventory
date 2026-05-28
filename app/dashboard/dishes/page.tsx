@@ -61,6 +61,11 @@ type RecipeIngredient = {
   ingredient_total: number
 }
 
+type ComboSelection = {
+  dish_id: string
+  quantity: string
+}
+
 export default function DishesPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
 
@@ -165,6 +170,86 @@ export default function DishesPage() {
   const [copyMode, setCopyMode] = useState<'replace' | 'merge'>('replace')
   const [previewLoading, setPreviewLoading] = useState(false)
   const [isApplying, setIsApplying] = useState(false)
+  const [showComboModal, setShowComboModal] = useState(false)
+  const [comboSelections, setComboSelections] = useState<ComboSelection[]>([
+    { dish_id: '', quantity: '1' },
+  ])
+  const [comboPreviewIngredients, setComboPreviewIngredients] = useState<RecipeIngredient[]>([])
+  const [comboPreviewLoading, setComboPreviewLoading] = useState(false)
+  const [comboIsApplying, setComboIsApplying] = useState(false)
+
+  const normalizeIngredientRows = (rows: Ingredient[]) => {
+    const merged = new Map<string, Ingredient>()
+
+    rows.forEach((row) => {
+      if (!row.product_id) return
+
+      const quantity = Number(row.qty) || 0
+      const existing = merged.get(row.product_id)
+
+      if (existing) {
+        merged.set(row.product_id, {
+          ...existing,
+          qty: String((Number(existing.qty) || 0) + quantity),
+          price: existing.price || row.price,
+          unit: existing.unit || row.unit,
+          product_name: existing.product_name || row.product_name,
+        })
+        return
+      }
+
+      merged.set(row.product_id, {
+        ...row,
+        qty: String(quantity),
+      })
+    })
+
+    return Array.from(merged.values())
+  }
+
+  const convertRecipeRows = (rows: RecipeIngredient[], multiplier = 1) =>
+    rows.map((item) => {
+      const quantity = (Number(item.quantity_required) || 0) * multiplier
+      const unitPrice = Number(item.unit_price) || 0
+
+      return {
+        product_id: item.product_id,
+        qty: String(quantity),
+        price: unitPrice,
+        unit: item.unit,
+        product_name: item.product_name,
+      }
+    })
+
+  const mergeRecipePreview = (rows: RecipeIngredient[]) =>
+    normalizeIngredientRows(
+      rows.map((item) => ({
+        product_id: item.product_id,
+        qty: String(Number(item.quantity_required) || 0),
+        price: Number(item.unit_price) || 0,
+        unit: item.unit,
+        product_name: item.product_name,
+      }))
+    ).map((item) => ({
+      product_id: item.product_id,
+      product_name: item.product_name || '',
+      unit: item.unit,
+      quantity_required: Number(item.qty) || 0,
+      unit_price: Number(item.price) || 0,
+      ingredient_total: (Number(item.qty) || 0) * (Number(item.price) || 0),
+    }))
+
+  const applyIngredientBatch = (incoming: Ingredient[], mode: 'replace' | 'merge') => {
+    const normalizedIncoming = normalizeIngredientRows(incoming)
+
+    if (mode === 'replace') {
+      setIngredients(normalizedIncoming)
+      return normalizedIncoming.length
+    }
+
+    setIngredients((prev) => normalizeIngredientRows([...prev, ...normalizedIncoming]))
+    return normalizedIncoming.length
+  }
 
   // ================= FETCH PRODUCTS =================
   useEffect(() => {
@@ -232,7 +317,7 @@ export default function DishesPage() {
         dish_id: d.id,
         dish_name: d.name
       })))
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error('Failed to load dishes')
     }
   }
@@ -253,19 +338,19 @@ export default function DishesPage() {
       }
 
       setPreviewIngredients(
-        recipes.map((item: RecipeIngredient) => {
-          const quantity = Number(item.quantity_required) || 0
-          const unitPrice = Number(item.unit_price) || 0
-          return {
+        mergeRecipePreview(
+          recipes.map((item: RecipeIngredient) => ({
             ...item,
-            quantity_required: quantity,
-            unit_price: unitPrice,
-            ingredient_total: Number(item.ingredient_total) || quantity * unitPrice
-          }
-        })
+            quantity_required: Number(item.quantity_required) || 0,
+            unit_price: Number(item.unit_price) || 0,
+            ingredient_total:
+              Number(item.ingredient_total) ||
+              (Number(item.quantity_required) || 0) * (Number(item.unit_price) || 0),
+          }))
+        )
       )
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to load ingredients')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to load ingredients')
       setPreviewIngredients([])
     } finally {
       setPreviewLoading(false)
@@ -276,7 +361,9 @@ export default function DishesPage() {
   const applyPreviewedIngredients = () => {
     if (previewIngredients.length === 0) return
 
-    const newIngredients = previewIngredients.map(r => ({
+    setIsApplying(true)
+
+    const newIngredients = previewIngredients.map((r) => ({
       product_id: r.product_id,
       qty: String(r.quantity_required),
       price: r.unit_price,
@@ -284,24 +371,98 @@ export default function DishesPage() {
       product_name: r.product_name
     }))
 
+    const appliedCount = applyIngredientBatch(newIngredients, copyMode)
+
     if (copyMode === 'replace') {
-      setIngredients(newIngredients)
-      toast.success(`Replaced with ${previewIngredients.length} ingredients`)
+      toast.success(`Replaced with ${appliedCount} ingredients`)
     } else {
-      const existingIds = new Set(ingredients.map(i => i.product_id))
-      const uniqueNew = newIngredients.filter(ing => !existingIds.has(ing.product_id))
-      
-      if (uniqueNew.length === 0) {
-        toast.info('All ingredients already exist')
-      } else {
-        setIngredients(prev => [...prev, ...uniqueNew])
-        toast.success(`Added ${uniqueNew.length} new ingredients`)
-      }
+      toast.success(`Merged ${appliedCount} ingredients`)
     }
 
     setShowCopyModal(false)
     setSelectedSourceDish('')
     setPreviewIngredients([])
+    setIsApplying(false)
+  }
+
+  const loadComboPreview = async () => {
+    const selectedRows = comboSelections.filter((row) => row.dish_id && Number(row.quantity) > 0)
+
+    if (selectedRows.length === 0) {
+      toast.error('Select at least one dish with quantity')
+      return
+    }
+
+    setComboPreviewLoading(true)
+    try {
+      const allRows = await Promise.all(
+        selectedRows.map(async (row) => {
+          const { data: recipes, error } = await supabase.rpc('get_dish_recipes', {
+            p_dish_id: row.dish_id,
+          })
+
+          if (error) throw error
+
+          return convertRecipeRows(
+            (recipes || []) as RecipeIngredient[],
+            Number(row.quantity) || 0
+          )
+        })
+      )
+
+      const flattened = allRows.flat()
+
+      if (flattened.length === 0) {
+        toast.info('No ingredients found in selected dishes')
+        setComboPreviewIngredients([])
+        return
+      }
+
+      setComboPreviewIngredients(
+        mergeRecipePreview(
+          flattened.map((item) => ({
+            product_id: item.product_id,
+            product_name: item.product_name || '',
+            unit: item.unit,
+            quantity_required: Number(item.qty) || 0,
+            unit_price: Number(item.price) || 0,
+            ingredient_total: (Number(item.qty) || 0) * (Number(item.price) || 0),
+          }))
+        )
+      )
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to build combo preview')
+      setComboPreviewIngredients([])
+    } finally {
+      setComboPreviewLoading(false)
+    }
+  }
+
+  const applyComboPreviewedIngredients = () => {
+    if (comboPreviewIngredients.length === 0) return
+
+    setComboIsApplying(true)
+
+    const incoming = comboPreviewIngredients.map((item) => ({
+      product_id: item.product_id,
+      qty: String(item.quantity_required),
+      price: item.unit_price,
+      unit: item.unit,
+      product_name: item.product_name,
+    }))
+
+    applyIngredientBatch(incoming, copyMode)
+
+    toast.success(
+      copyMode === 'replace'
+        ? `Combo replaced with ${comboPreviewIngredients.length} ingredients`
+        : `Combo merged with ${comboPreviewIngredients.length} ingredients`
+    )
+
+    setShowComboModal(false)
+    setComboSelections([{ dish_id: '', quantity: '1' }])
+    setComboPreviewIngredients([])
+    setComboIsApplying(false)
   }
 
   // ================= INGREDIENTS =================
@@ -330,7 +491,7 @@ export default function DishesPage() {
     setHighlightedIndex(0)
   }
 
-  const updateIngredient = (i: number, field: string, value: any) => {
+  const updateIngredient = (i: number, field: string, value: string | number) => {
     setIngredients(ingredients.map((ing, idx) => 
       idx === i ? { ...ing, [field]: value } : ing
     ))
@@ -357,10 +518,30 @@ export default function DishesPage() {
     setEditingDish(null)
     setSelectedSourceDish('')
     setPreviewIngredients([])
+    setComboSelections([{ dish_id: '', quantity: '1' }])
+    setComboPreviewIngredients([])
+  }
+
+  const clearDishDraft = async () => {
+    if (!tenantId) return
+
+    const key = `dishes-draft:${tenantId}`
+    try {
+      sessionStorage.removeItem(key)
+    } catch (e) {
+      // ignore
+    }
+
+    try {
+      await supabase.from('dishes_drafts').delete().eq('tenant_id', tenantId)
+    } catch (e) {
+      // ignore
+    }
   }
 
   const closeDishModal = () => {
     setDishModalOpen(false)
+    void clearDishDraft()
     resetDishForm()
   }
 
@@ -481,10 +662,11 @@ export default function DishesPage() {
       }
 
       toast.success(editingDish ? 'Dish updated' : 'Dish created successfully')
+      await clearDishDraft()
       closeDishModal()
       fetchDishList()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to save dish')
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Failed to save dish')
     } finally {
       setSavingDish(false)
     }
@@ -631,6 +813,17 @@ export default function DishesPage() {
                           className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
                         >
                           <Copy className="w-4 h-4 mr-1" /> Copy from Dish
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            fetchAvailableDishes()
+                            setShowComboModal(true)
+                          }}
+                          className="text-sky-600 border-sky-200 hover:bg-sky-50"
+                        >
+                          <Plus className="w-4 h-4 mr-1" /> Combo from Dishes
                         </Button>
                         <Button onClick={addIngredient} size="sm">
                           <Plus className="w-4 h-4" /> Add Item
@@ -1053,6 +1246,212 @@ export default function DishesPage() {
                 <Button onClick={applyPreviewedIngredients} disabled={previewLoading} className="bg-emerald-600 hover:bg-emerald-700">
                   {isApplying ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Copy className="w-4 h-4 mr-2" />}
                   Apply {previewIngredients.length} Ingredients
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showComboModal && (
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setShowComboModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col animate-in fade-in zoom-in duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 border-b bg-linear-to-r from-sky-50 to-white shrink-0">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900">Build Combo From Dishes</h2>
+                  <p className="text-sm text-gray-500 mt-1">
+                    Select multiple dishes, set quantity for each, and we will sum matching ingredients automatically.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowComboModal(false)}
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <XCircle className="w-5 h-5 text-gray-400" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 overflow-y-auto flex-1 space-y-5">
+              <div className="space-y-3">
+                {comboSelections.map((row, idx) => (
+                  <div key={`${idx}-${row.dish_id}`} className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_120px_auto]">
+                    <div className="space-y-1">
+                      <Label>Dish {idx + 1}</Label>
+                      <select
+                        value={row.dish_id}
+                        onChange={(e) => {
+                          const nextDishId = e.target.value
+                          setComboSelections((prev) =>
+                            prev.map((item, itemIdx) =>
+                              itemIdx === idx ? { ...item, dish_id: nextDishId } : item
+                            )
+                          )
+                        }}
+                        className="w-full rounded-md border px-3 py-2 text-sm focus:ring-2 focus:ring-sky-500"
+                      >
+                        <option value="">Select a dish...</option>
+                        {availableDishes.map((dish) => (
+                          <option key={dish.dish_id} value={dish.dish_id}>
+                            {dish.dish_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label>Qty</Label>
+                      <Input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={row.quantity}
+                        onChange={(e) => {
+                          const nextQty = e.target.value
+                          setComboSelections((prev) =>
+                            prev.map((item, itemIdx) =>
+                              itemIdx === idx ? { ...item, quantity: nextQty } : item
+                            )
+                          )
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === 'e') e.preventDefault()
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex items-end gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setComboSelections((prev) =>
+                            prev.length === 1 ? prev : prev.filter((_, itemIdx) => itemIdx !== idx)
+                          )
+                        }}
+                        disabled={comboSelections.length === 1}
+                        className="border-rose-200 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setComboSelections((prev) => [...prev, { dish_id: '', quantity: '1' }])}
+                  className="text-sky-600 border-sky-200 hover:bg-sky-50"
+                >
+                  <Plus className="w-4 h-4 mr-1" /> Add Dish
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={loadComboPreview}
+                  disabled={comboPreviewLoading}
+                  className="bg-sky-600 hover:bg-sky-700"
+                >
+                  {comboPreviewLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Copy className="w-4 h-4 mr-2" />}
+                  Build Preview
+                </Button>
+              </div>
+
+              <div className="space-y-2 p-3 bg-gray-50 rounded-lg">
+                <Label>Apply Mode</Label>
+                <div className="flex gap-4 flex-wrap">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="comboCopyMode"
+                      value="replace"
+                      checked={copyMode === 'replace'}
+                      onChange={() => setCopyMode('replace')}
+                      className="text-sky-600 focus:ring-sky-500"
+                    />
+                    <span className="text-sm">Replace all current ingredients</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="comboCopyMode"
+                      value="merge"
+                      checked={copyMode === 'merge'}
+                      onChange={() => setCopyMode('merge')}
+                      className="text-sky-600 focus:ring-sky-500"
+                    />
+                    <span className="text-sm">Add and sum with existing ingredients</span>
+                  </label>
+                </div>
+              </div>
+
+              {comboPreviewIngredients.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between p-3 bg-sky-50 rounded-lg border border-sky-100">
+                    <span className="text-sm text-sky-800">
+                      Preview total: <span className="font-bold">₹{comboPreviewIngredients.reduce((sum, item) => sum + item.ingredient_total, 0).toFixed(2)}</span>
+                    </span>
+                    <span className="text-xs text-sky-600">Duplicate products are summed</span>
+                  </div>
+
+                  <div className="border rounded-lg overflow-hidden">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-[40%]">Ingredient</TableHead>
+                          <TableHead className="w-[20%]">Unit</TableHead>
+                          <TableHead className="w-[20%]">Qty</TableHead>
+                          <TableHead className="w-[20%] text-right">Total Cost</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {comboPreviewIngredients.map((ing) => (
+                          <TableRow key={ing.product_id}>
+                            <TableCell className="font-medium text-sm">{ing.product_name}</TableCell>
+                            <TableCell className="text-sm text-gray-500">{ing.unit}</TableCell>
+                            <TableCell className="text-sm font-mono">{ing.quantity_required}</TableCell>
+                            <TableCell className="text-right font-mono text-sm text-gray-700">
+                              ₹{ing.ingredient_total.toFixed(2)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-6 border-t bg-gray-50 flex justify-end gap-3 shrink-0">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  
+                  setShowComboModal(false)
+                  setComboSelections([{ dish_id: '', quantity: '1' }])
+                  setComboPreviewIngredients([])
+                }}
+                disabled={comboIsApplying}
+              >
+                Cancel
+              </Button>
+              {comboPreviewIngredients.length > 0 && (
+                <Button
+                  onClick={applyComboPreviewedIngredients}
+                  disabled={comboPreviewLoading || comboIsApplying}
+                  className="bg-sky-600 hover:bg-sky-700"
+                >
+                  {comboIsApplying ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Copy className="w-4 h-4 mr-2" />}
+                  Apply Combo Ingredients
                 </Button>
               )}
             </div>

@@ -9,9 +9,9 @@ import { toast } from 'sonner'
 import { useTenantStore } from '@/store/tenant'
 import CreateKitchenDialog from '@/components/ui/CreateKitchenDialog'
 import {
-  LayoutDashboard, Receipt, Package, UtensilsCrossed,
-  MonitorPlay, Tag, BarChart3, Settings, LogOut,
-  ChefHat, Plus, Loader2, Store
+  LayoutDashboard, Receipt,ReceiptIndianRupee, UtensilsCrossed,
+   Tag, BarChart3, Settings, LogOut,ReceiptText, Wallet,
+  ChefHat, Plus, Loader2, Store,Boxes, ShoppingBasket,IndianRupee, ShoppingCart, ChartLine,
 } from 'lucide-react'
 
 const navSections = [
@@ -22,33 +22,33 @@ const navSections = [
     ],
   },
   {
-    title: 'Sales',
+    title: 'Stocks',
     items: [
-      { name: 'Invoices', path: '/dashboard/orders', icon: Receipt },
-      { name: 'Sales', path: '/dashboard/pos', icon: MonitorPlay },
+      { name: 'Inventory', path: '/dashboard/inventory', icon: Boxes },
+      { name: 'Invoices', path: '/dashboard/orders', icon: ReceiptIndianRupee },
+      { name: 'Sales', path: '/dashboard/pos', icon: ShoppingCart },
     ],
   },
   {
-    title: 'Inventory',
+    title: 'Operations',
     items: [
-      { name: 'Inventory', path: '/dashboard/inventory', icon: Package },
       { name: 'Dishes', path: '/dashboard/dishes', icon: UtensilsCrossed },
-      { name: 'Purchase', path: '/dashboard/Purchase', icon: Package },
-      { name: 'Receipts', path: '/dashboard/purchase-history', icon: Receipt },
+      { name: 'Pricing', path: '/dashboard/pricing', icon: Tag },
+      { name: 'Purchase', path: '/dashboard/Purchase', icon: ShoppingBasket },
+      { name: 'Receipts', path: '/dashboard/purchase-history', icon: ReceiptText },
     ],
   },
   {
     title: 'Finance',
     items: [
-      { name: 'Pricing', path: '/dashboard/pricing', icon: Tag },
-      { name: 'Payouts', path: '/dashboard/payout', icon: Receipt },
-      { name: 'Expenses', path: '/dashboard/expenses', icon: Receipt },
+      { name: 'Payouts', path: '/dashboard/payout', icon: Wallet },
+      { name: 'Expenses', path: '/dashboard/expenses', icon: IndianRupee },
     ],
   },
   {
     title: 'Insights',
     items: [
-      { name: 'Reports', path: '/dashboard/reports', icon: BarChart3 },
+      { name: 'Reports', path: '/dashboard/reports', icon: ChartLine },
       { name: 'Settings', path: '/dashboard/settings', icon: Settings },
     ],
   },
