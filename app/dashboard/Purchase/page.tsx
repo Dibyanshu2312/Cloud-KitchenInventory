@@ -7,10 +7,10 @@ import { Button } from '@/components/ui/button'
 import { DataTableSkeleton } from '@/components/ui/page-loaders'
 import { toast } from 'sonner'
 import { 
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow 
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow , 
 } from "@/components/ui/table"
 import { 
-  Plus, Trash2, Loader2, Save, Search, ShoppingCart, Package, XCircle, Receipt, Calendar as CalendarIcon 
+  Plus, Trash2, Loader2, Save, Search, ShoppingCart, Package, XCircle, ReceiptIndianRupee,Receipt, Calendar as CalendarIcon 
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -519,7 +519,7 @@ export default function PurchasePage() {
             <div className="max-w-3xl">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
-                  <Receipt className="h-5 w-5" />
+                  <ReceiptIndianRupee className="h-5 w-5" />
                 </div>
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400">Inventory</p>

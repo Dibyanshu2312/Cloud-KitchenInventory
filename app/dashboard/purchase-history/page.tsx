@@ -20,6 +20,7 @@ import {
   Hash,
   Package,
   Receipt,
+  ReceiptIndianRupee,
   Smartphone,
   User,
 } from 'lucide-react'
@@ -178,7 +179,7 @@ export default function PurchaseHistoryPage() {
     <div className="flex flex-col min-h-screen bg-[#F9FAFB] p-6 lg:p-10 space-y-6">
       <div className="flex items-center gap-3">
         <div className="p-2 bg-black rounded-lg">
-          <Receipt className="text-white h-6 w-6" />
+          <ReceiptIndianRupee className="text-white h-6 w-6" />
         </div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Purchase History</h1>
@@ -189,7 +190,7 @@ export default function PurchaseHistoryPage() {
 
       {!isPageLoading && invoices.length === 0 && (
         <div className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-gray-200 rounded-3xl bg-white p-12 text-center">
-          <Receipt className="h-12 w-12 text-gray-300 mb-4" />
+          <ReceiptIndianRupee className="h-12 w-12 text-gray-300 mb-4" />
           <h2 className="text-xl font-semibold text-gray-700">No Purchase History</h2>
           <p className="text-gray-400 max-w-xs mt-1">Saved invoices will appear here once purchases are recorded.</p>
         </div>
