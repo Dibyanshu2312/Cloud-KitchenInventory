@@ -9,12 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
-import { Loader2, Mail, Lock, UtensilsCrossed, CheckCircle2, XCircle } from 'lucide-react'
+import { Loader2, Mail, Lock, UtensilsCrossed, CheckCircle2, Eye, EyeOff, XCircle } from 'lucide-react'
 
 export default function SignupPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [kitchenName, setKitchenName] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   
   // Track which fields the user has interacted with
@@ -133,6 +134,7 @@ export default function SignupPage() {
                   onChange={(e) => setKitchenName(e.target.value)} 
                   onBlur={() => handleBlur('kitchenName')}
                   placeholder="Tasty Bites" 
+                  autoComplete="organization"
                   className={`pr-10 ${touched.kitchenName && !validators.kitchenName ? 'border-destructive focus-visible:ring-destructive' : ''} ${touched.kitchenName && validators.kitchenName ? 'border-green-500/50' : ''}`}
                 />
                 {touched.kitchenName && validators.kitchenName && (
@@ -155,6 +157,7 @@ export default function SignupPage() {
                   value={email} 
                   onChange={(e) => setEmail(e.target.value)} 
                   onBlur={() => handleBlur('email')}
+                  autoComplete="email"
                   placeholder="chef@example.com"
                   className={`pl-10 pr-10 ${touched.email && !validators.email ? 'border-destructive focus-visible:ring-destructive' : ''} ${touched.email && validators.email ? 'border-green-500/50' : ''}`} 
                 />
@@ -174,19 +177,22 @@ export default function SignupPage() {
               <div className="relative">
                 <Lock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input 
-                  type="password" 
+                  type={showPassword ? 'text' : 'password'} 
                   value={password} 
                   onChange={(e) => setPassword(e.target.value)} 
                   onBlur={() => handleBlur('password')}
+                  autoComplete="new-password"
                   placeholder="••••••••"
-                  className={`pl-10 pr-10 ${touched.password && !validators.password ? 'border-destructive focus-visible:ring-destructive' : ''} ${touched.password && validators.password ? 'border-green-500/50' : ''}`} 
+                  className={`pl-10 pr-20 ${touched.password && !validators.password ? 'border-destructive focus-visible:ring-destructive' : ''} ${touched.password && validators.password ? 'border-green-500/50' : ''}`} 
                 />
-                {touched.password && validators.password && (
-                  <CheckCircle2 className="absolute right-3 top-2.5 h-4 w-4 text-green-500" />
-                )}
-                {touched.password && !validators.password && (
-                  <XCircle className="absolute right-3 top-2.5 h-4 w-4 text-destructive" />
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
               <ErrorMessage show={touched.password && !validators.password} message="Password must be at least 6 characters" />
             </div>

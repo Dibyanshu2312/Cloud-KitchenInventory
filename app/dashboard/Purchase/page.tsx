@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useTenantStore } from '@/store/tenant'
 import { Button } from '@/components/ui/button'
@@ -72,6 +72,14 @@ const emptyDraftSnapshot = () =>
     rows: [createEmptyRow()], search: '', vendorName: '', vendorPhone: '',
     purchaseDate: todayIso(), invoiceNumber: 'INV-000001',
   })
+
+const isValidPhoneNumber = (value: string) => {
+  const trimmed = value.trim()
+  const digits = trimmed.replace(/\D/g, '')
+  return trimmed.length > 0 && digits.length >= 10 && digits.length <= 15
+}
+
+const digitsOnly = (value: string) => value.replace(/\D/g, '')
 
 // ================= PREMIUM AUTOCOMPLETE COMPONENT =================
 function ProductAutocomplete({
@@ -245,6 +253,11 @@ export default function PurchasePage() {
   const [vendorName, setVendorName] = useState('')
   const [vendorPhone, setVendorPhone] = useState('')
   const [purchaseDate, setPurchaseDate] = useState(todayIso())
+  const [touched, setTouched] = useState({
+    vendorName: false,
+    vendorPhone: false,
+    purchaseDate: false,
+  })
   
   const [invoiceNumber, setInvoiceNumber] = useState<string>('INV-000001')
   const [isInvoiceLoading, setIsInvoiceLoading] = useState(true)
@@ -256,7 +269,16 @@ export default function PurchasePage() {
     setVendorName('')
     setVendorPhone('')
     setPurchaseDate(todayIso())
+    setTouched({ vendorName: false, vendorPhone: false, purchaseDate: false })
   }
+
+  const validators = useMemo(() => {
+    return {
+      vendorName: vendorName.trim().length > 0,
+      vendorPhone: isValidPhoneNumber(vendorPhone),
+      purchaseDate: Boolean(purchaseDate),
+    }
+  }, [vendorName, vendorPhone, purchaseDate])
 
   const persistDraft = async (draft: PurchaseDraft) => {
     if (typeof window !== 'undefined' && tenantId) {
@@ -465,8 +487,15 @@ export default function PurchasePage() {
     if (!rows.every(r => r.product_id && Number(r.qty) > 0 && Number(r.price) > 0)) {
       return toast.error('Please fill product, qty and total for all rows')
     }
-    if (!vendorName.trim() || !vendorPhone.trim() || !purchaseDate) {
-      return toast.error('Please fill vendor details and date')
+    setTouched({ vendorName: true, vendorPhone: true, purchaseDate: true })
+    if (!validators.vendorName) {
+      return toast.error('Vendor name is required')
+    }
+    if (!validators.vendorPhone) {
+      return toast.error('Enter a valid vendor phone number')
+    }
+    if (!validators.purchaseDate) {
+      return toast.error('Purchase date is required')
     }
 
     setIsSubmitting(true)
@@ -537,18 +566,50 @@ export default function PurchasePage() {
         <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 lg:grid-cols-[1.1fr_1.1fr_0.8fr]">
           <label className="space-y-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Vendor name</span>
-            <input value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="Vendor name" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-slate-400" />
+            <input
+              value={vendorName}
+              onChange={(e) => setVendorName(e.target.value)}
+              onBlur={() => setTouched((prev) => ({ ...prev, vendorName: true }))}
+              placeholder="Vendor name"
+              className={`h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none transition focus:border-slate-400 ${touched.vendorName && !validators.vendorName ? 'border-destructive focus:border-destructive' : 'border-slate-200'}`}
+            />
+            {touched.vendorName && !validators.vendorName && (
+              <p className="text-xs text-destructive">Vendor name is required</p>
+            )}
           </label>
           <label className="space-y-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Phone number</span>
-            <input value={vendorPhone} onChange={(e) => setVendorPhone(e.target.value)} placeholder="Phone number" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-slate-400" />
+            <input
+              value={vendorPhone}
+              onChange={(e) => setVendorPhone(digitsOnly(e.target.value))}
+              onBlur={() => setTouched((prev) => ({ ...prev, vendorPhone: true }))}
+              placeholder="Phone number"
+              inputMode="tel"
+              pattern="[0-9]*"
+              className={`h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none transition focus:border-slate-400 ${touched.vendorPhone && !validators.vendorPhone ? 'border-destructive focus:border-destructive' : 'border-slate-200'}`}
+            />
+            {touched.vendorPhone && validators.vendorPhone && (
+              <p className="text-xs text-emerald-600">Valid phone number</p>
+            )}
+            {touched.vendorPhone && !validators.vendorPhone && (
+              <p className="text-xs text-destructive">Enter a valid phone number</p>
+            )}
           </label>
 
           <div className="flex flex-col space-y-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Purchase date</span>
             <div>
-              <DatePicker value={purchaseDate || null} onChange={(iso) => setPurchaseDate(iso ?? '')} />
+              <DatePicker
+                value={purchaseDate || null}
+                onChange={(iso) => {
+                  setPurchaseDate(iso ?? '')
+                  setTouched((prev) => ({ ...prev, purchaseDate: true }))
+                }}
+              />
             </div>
+            {touched.purchaseDate && !validators.purchaseDate && (
+              <p className="text-xs text-destructive">Purchase date is required</p>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 min-w-32">

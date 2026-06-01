@@ -10,11 +10,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
-import { Loader2, Mail, Lock, LogIn, CheckCircle2, XCircle } from 'lucide-react'
+import { Loader2, Mail, Lock, LogIn, CheckCircle2, Eye, EyeOff, XCircle } from 'lucide-react'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   
   // Track which fields the user has clicked into
@@ -130,6 +131,7 @@ export default function LoginPage() {
                   value={email} 
                   onChange={(e) => setEmail(e.target.value)} 
                   onBlur={() => handleBlur('email')}
+                  autoComplete="email"
                   placeholder="chef@example.com" 
                   className={`pl-10 pr-10 bg-zinc-50/50 dark:bg-zinc-900 ${touched.email && !validators.email ? 'border-destructive focus-visible:ring-destructive' : ''} ${touched.email && validators.email ? 'border-green-500/50' : ''}`}
                 />
@@ -155,16 +157,22 @@ export default function LoginPage() {
                 <Lock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input 
                   id="password"
-                  type="password" 
+                  type={showPassword ? 'text' : 'password'} 
                   value={password} 
                   onChange={(e) => setPassword(e.target.value)} 
                   onBlur={() => handleBlur('password')}
+                  autoComplete="current-password"
                   placeholder="••••••••" 
-                  className={`pl-10 pr-10 bg-zinc-50/50 dark:bg-zinc-900 ${touched.password && !validators.password ? 'border-destructive focus-visible:ring-destructive' : ''}`}
+                  className={`pl-10 pr-20 bg-zinc-50/50 dark:bg-zinc-900 ${touched.password && !validators.password ? 'border-destructive focus-visible:ring-destructive' : ''}`}
                 />
-                {touched.password && !validators.password && (
-                  <XCircle className="absolute right-3 top-2.5 h-4 w-4 text-destructive" />
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
               <ErrorMessage show={touched.password && !validators.password} message="Password is required" />
             </div>

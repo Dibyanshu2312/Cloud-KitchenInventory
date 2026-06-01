@@ -64,6 +64,15 @@ const money = (value: number) =>
     maximumFractionDigits: 2,
   }).format(value || 0)
 
+const isValidPhoneNumber = (value: string) => {
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  const digits = trimmed.replace(/\D/g, '')
+  return digits.length >= 10 && digits.length <= 15
+}
+
+const digitsOnly = (value: string) => value.replace(/\D/g, '')
+
 export default function PosPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
 
@@ -82,6 +91,10 @@ export default function PosPage() {
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [remarks, setRemarks] = useState('')
+  const [touched, setTouched] = useState({
+    customerPhone: false,
+    orderDate: false,
+  })
 
   const [breakdownOpen, setBreakdownOpen] = useState(false)
   const [breakdownLoading, setBreakdownLoading] = useState(false)
@@ -314,7 +327,11 @@ export default function PosPage() {
   const handleSaveOrder = async () => {
     if (!tenantId) return toast.error('Select kitchen first')
     if (cart.length === 0) return toast.error('Add at least one dish')
+    setTouched({ customerPhone: true, orderDate: true })
     if (!orderDate) return toast.error('Select a date')
+    if (customerPhone.trim() && !isValidPhoneNumber(customerPhone)) {
+      return toast.error('Enter a valid customer phone number')
+    }
 
     setIsSaving(true)
     try {
@@ -595,18 +612,36 @@ export default function PosPage() {
                   <label className="text-xs text-slate-500">Phone number (optional)</label>
                   <Input
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => setCustomerPhone(digitsOnly(e.target.value))}
+                    onBlur={() => setTouched((prev) => ({ ...prev, customerPhone: true }))}
                     placeholder="e.g. 9876543210"
                     type="tel"
+                    inputMode="tel"
+                    pattern="[0-9]*"
+                    className={`${touched.customerPhone && customerPhone.trim() && !isValidPhoneNumber(customerPhone) ? 'border-destructive focus-visible:ring-destructive' : ''}`}
                   />
+                  {touched.customerPhone && customerPhone.trim() && isValidPhoneNumber(customerPhone) && (
+                    <p className="text-xs text-emerald-600">Valid phone number</p>
+                  )}
+                  {touched.customerPhone && customerPhone.trim() && !isValidPhoneNumber(customerPhone) && (
+                    <p className="text-xs text-destructive">Enter a valid phone number</p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <label className="text-xs text-slate-500">Date</label>
                   <Input
                     value={orderDate}
-                    onChange={(e) => setOrderDate(e.target.value)}
+                    onChange={(e) => {
+                      setOrderDate(e.target.value)
+                      setTouched((prev) => ({ ...prev, orderDate: true }))
+                    }}
+                    onBlur={() => setTouched((prev) => ({ ...prev, orderDate: true }))}
                     type="date"
+                    className={`${touched.orderDate && !orderDate ? 'border-destructive focus-visible:ring-destructive' : ''}`}
                   />
+                  {touched.orderDate && !orderDate && (
+                    <p className="text-xs text-destructive">Date is required</p>
+                  )}
                 </div>
               </div>
 
