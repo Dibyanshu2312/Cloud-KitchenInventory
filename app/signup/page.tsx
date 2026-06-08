@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Loader2, Mail, Lock, UtensilsCrossed, CheckCircle2, Eye, EyeOff, XCircle } from 'lucide-react'
+import {signupUser} from '../services/auth.services'
+
 
 export default function SignupPage() {
   const [email, setEmail] = useState('')
@@ -52,44 +54,34 @@ export default function SignupPage() {
 
     setIsLoading(true)
     const toastId = toast.loading('Creating account...')
+try {
+  const result = await signupUser({
+    kitchenName,
+    email,
+    password,
+  })
 
-    try {
-      // 1. Signup
-      const { error: signupError } = await supabase.auth.signUp({
-        email,
-        password,
-      })
+  if (result.requiresVerification) {
+    toast.success(
+      'Check your email to verify account',
+      { id: toastId }
+    )
 
-      if (signupError) {
-        if (signupError.message.includes('already registered')) {
-          return toast.error('Email already registered. Please login.', { id: toastId })
-        }
-        throw signupError
-      }
+    return router.push('/login')
+  }
 
-      // 2. Login immediately
-      const { error: loginError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      })
+  toast.success(
+    'Account & Kitchen ready!',
+    { id: toastId }
+  )
 
-      if (loginError) {
-        toast.success('Check your email to verify account', { id: toastId })
-        return router.push('/login')
-      }
-
-      // 3. Create tenant
-      const { error: tenantError } = await supabase.rpc('create_tenant', {
-        p_name: kitchenName,
-      })
-
-      if (tenantError) throw tenantError
-
-      toast.success('Account & Kitchen ready!', { id: toastId })
-      router.push('/dashboard')
-    } catch (error: any) {
-      toast.error(error.message || 'Signup failed', { id: toastId })
-    } finally {
+  router.push('/dashboard')
+} catch (error: any) {
+  toast.error(
+    error.message || 'Signup failed',
+    { id: toastId }
+  )
+}finally {
       setIsLoading(false)
     }
   }

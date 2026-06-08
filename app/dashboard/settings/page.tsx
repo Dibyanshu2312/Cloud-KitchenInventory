@@ -1,51 +1,27 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useTenantStore } from '@/store/tenant'
-import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { usePagination, PaginationControls } from '@/components/ui/pagination'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Loader2, Package, Plus, Tags, Edit2 } from 'lucide-react'
+import { usePagination } from '@/components/ui/pagination'
 import { toast } from 'sonner'
+import { Package, Tags } from 'lucide-react'
+import {
+  type Category,
+  type Product,
+  type VendorRow,
+  CategoryDialog,
+  CategoryListCard,
+  ImagePreviewDialog,
+  ProductDialog,
+  ProductListCard,
+  VendorListCard,
+} from './settings-components'
 
-type Category = {
-  id: string
-  name: string
-}
-
-type Product = {
-  id: string
-  name: string
-  unit: string
-  base_limit: number
-  current_stock: number
-  category_name?: string | null
-}
+const PRODUCT_IMAGE_UPLOAD_URL = '/api/product-image-upload'
+const PRODUCT_IMAGE_STORAGE_KEY = 'cloud-kitchen-settings-product-images'
 
 type VendorLog = {
   vendor_name: string | null
@@ -53,19 +29,28 @@ type VendorLog = {
   created_at: string
 }
 
-type VendorRow = {
-  name: string
-  phone: string
-  last_seen: string
-  invoice_count: number
+type ProductImageStore = Record<string, string>
+
+const readProductImageStore = (): ProductImageStore => {
+  if (typeof window === 'undefined') return {}
+
+  try {
+    const raw = window.localStorage.getItem(PRODUCT_IMAGE_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as ProductImageStore) : {}
+  } catch {
+    return {}
+  }
 }
 
-const formatDate = (dateStr: string) =>
-  new Date(dateStr).toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
+const writeProductImageStore = (store: ProductImageStore) => {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.setItem(PRODUCT_IMAGE_STORAGE_KEY, JSON.stringify(store))
+  } catch {
+    // Ignore storage failures so image support stays optional.
+  }
+}
 
 export default function SettingsPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
@@ -76,6 +61,11 @@ export default function SettingsPage() {
   const [productName, setProductName] = useState('')
   const [unit, setUnit] = useState('kg')
   const [baseLimit, setBaseLimit] = useState('')
+  const [productImageFile, setProductImageFile] = useState<File | null>(null)
+  const [productImageUrl, setProductImageUrl] = useState('')
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('')
+  const [imagePreviewLabel, setImagePreviewLabel] = useState('Product image')
+  const [imagePreviewOpen, setImagePreviewOpen] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState('')
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
   const [productDialogOpen, setProductDialogOpen] = useState(false)
@@ -114,6 +104,7 @@ export default function SettingsPage() {
   const fetchProducts = async () => {
     if (!tenantId) return
     setProductsLoading(true)
+    const imageStore = readProductImageStore()
 
     const { data, error } = await supabase
       .from('products')
@@ -135,6 +126,7 @@ export default function SettingsPage() {
         unit: row.unit,
         base_limit: Number(row.base_limit) || 0,
         current_stock: Number(row.current_stock) || 0,
+        image_url: imageStore[row.id] || null,
         category_name: row.category?.name || row.category_name || '-',
       })) || []
 
@@ -194,6 +186,45 @@ export default function SettingsPage() {
     setVendorLoading(false)
   }
 
+  const categoryExists = async (name: string, excludeId?: string) => {
+    if (!tenantId) return false
+
+    let query = supabase
+      .from('categories')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .ilike('name', name.trim())
+      .limit(1)
+
+    if (excludeId) {
+      query = query.neq('id', excludeId)
+    }
+
+    const { data, error } = await query.maybeSingle()
+    if (error) throw error
+    return Boolean(data)
+  }
+
+  const productExists = async (name: string, categoryId: string, excludeId?: string) => {
+    if (!tenantId) return false
+
+    let query = supabase
+      .from('products')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .ilike('name', name.trim())
+      .eq('category_id', categoryId)
+      .limit(1)
+
+    if (excludeId) {
+      query = query.neq('id', excludeId)
+    }
+
+    const { data, error } = await query.maybeSingle()
+    if (error) throw error
+    return Boolean(data)
+  }
+
   useEffect(() => {
     if (tenantId) {
       fetchCategories()
@@ -240,14 +271,24 @@ export default function SettingsPage() {
     if (!tenantId) return toast.error('Select kitchen first')
     if (!categoryName.trim()) return toast.error('Enter category name')
 
+    const trimmedCategoryName = categoryName.trim()
+
+    try {
+      if (await categoryExists(trimmedCategoryName, editingCategoryId || undefined)) {
+        return toast.error('A category with this name already exists')
+      }
+    } catch (error) {
+      return toast.error(error instanceof Error ? error.message : 'Unable to verify category name')
+    }
+
     if (editingCategoryId) {
-      const { error } = await supabase.from('categories').update({ name: categoryName.trim() }).eq('id', editingCategoryId)
+      const { error } = await supabase.from('categories').update({ name: trimmedCategoryName }).eq('id', editingCategoryId)
       if (error) return toast.error(error.message)
       toast.success('Category updated')
       setEditingCategoryId(null)
     } else {
       const { error } = await supabase.from('categories').insert({
-        name: categoryName.trim(),
+        name: trimmedCategoryName,
         tenant_id: tenantId,
       })
       if (error) return toast.error(error.message)
@@ -259,14 +300,101 @@ export default function SettingsPage() {
     fetchCategories()
   }
 
+  const clearProductForm = () => {
+    setProductName('')
+    setUnit('kg')
+    setBaseLimit('')
+    setSelectedCategory('')
+    setProductImageFile(null)
+    setProductImageUrl('')
+    setEditingProductId(null)
+  }
+
+  const openImagePreview = (url: string, label: string) => {
+    if (!url) return
+    setImagePreviewUrl(url)
+    setImagePreviewLabel(label)
+    setImagePreviewOpen(true)
+  }
+
+  const uploadProductImage = async (file: File) => {
+    if (!['image/jpeg', 'image/jpg', 'image/webp'].includes(file.type)) {
+      throw new Error('Only JPG, JPEG, and WEBP images are supported')
+    }
+
+    const formData = new FormData()
+    formData.append('image', file)
+
+    const response = await fetch(PRODUCT_IMAGE_UPLOAD_URL, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!response.ok) {
+      throw new Error('Image upload failed')
+    }
+
+    const payload = await response.json()
+    const imageUrl = payload?.image || payload?.data?.image || payload?.url
+
+    if (!imageUrl || typeof imageUrl !== 'string') {
+      throw new Error(payload?.message || 'Image upload did not return a link')
+    }
+
+    return imageUrl
+  }
+
+  const saveProductImageUrl = async (productId: string, imageUrl: string) => {
+    const imageStore = readProductImageStore()
+    imageStore[productId] = imageUrl
+    writeProductImageStore(imageStore)
+  }
+
+  const findCreatedProductId = async () => {
+    const { data, error } = await supabase
+      .from('products')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('name', productName.trim())
+      .eq('category_id', selectedCategory)
+      .limit(1)
+      .maybeSingle()
+
+    if (error) {
+      throw error
+    }
+
+    return data?.id || null
+  }
+
+  const handleProductImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null
+    setProductImageFile(file)
+    setProductImageUrl(file ? URL.createObjectURL(file) : '')
+  }
+
   const handleAddProduct = async () => {
     if (!tenantId) return toast.error('Select kitchen first')
     if (!productName.trim() || !selectedCategory) return toast.error('Fill all fields')
 
+    const trimmedProductName = productName.trim()
+    const trimmedUnit = unit.trim() || 'kg'
+
+    try {
+      if (await productExists(trimmedProductName, selectedCategory, editingProductId || undefined)) {
+        return toast.error('A product with this name already exists in this category')
+      }
+    } catch (error) {
+      return toast.error(error instanceof Error ? error.message : 'Unable to verify product name')
+    }
+
+    let productId: string | null = editingProductId
+    let imageUploadFailed = false
+
     if (editingProductId) {
       const { error } = await supabase.from('products').update({
-        name: productName.trim(),
-        unit: unit.trim() || 'kg',
+        name: trimmedProductName,
+        unit: trimmedUnit,
         base_limit: Number(baseLimit) || 0,
         category_id: selectedCategory,
       }).eq('id', editingProductId)
@@ -276,23 +404,44 @@ export default function SettingsPage() {
       toast.success('Product updated')
       setEditingProductId(null)
     } else {
-      const { error } = await supabase.rpc('add_product', {
+      const { data, error } = await supabase.rpc('add_product', {
         p_tenant_id: tenantId,
-        p_name: productName.trim(),
-        p_unit: unit.trim() || 'kg',
+        p_name: trimmedProductName,
+        p_unit: trimmedUnit,
         p_base_limit: Number(baseLimit) || 0,
         p_category_id: selectedCategory,
       })
 
       if (error) return toast.error(error.message)
 
+      productId = (Array.isArray(data) ? data[0]?.id : data?.id) || null
+      if (!productId) {
+        try {
+          productId = await findCreatedProductId()
+        } catch (lookupError) {
+          console.error(lookupError)
+        }
+      }
+
       toast.success('Product added')
     }
 
-    setProductName('')
-    setUnit('kg')
-    setBaseLimit('')
-    setSelectedCategory('')
+    if (productImageFile) {
+      try {
+        const imageUrl = await uploadProductImage(productImageFile)
+        if (productId) {
+          await saveProductImageUrl(productId, imageUrl)
+        } else {
+          imageUploadFailed = true
+          toast.warning('Product saved, but the image could not be attached automatically. Please edit the product to add it.')
+        }
+      } catch (error) {
+        imageUploadFailed = true
+        toast.warning(error instanceof Error ? error.message : 'Image upload failed')
+      }
+    }
+
+    clearProductForm()
     setProductDialogOpen(false)
     fetchProducts()
   }
@@ -307,9 +456,16 @@ export default function SettingsPage() {
     setProductName(product.name)
     setUnit(product.unit || 'kg')
     setBaseLimit(String(product.base_limit || ''))
+    setProductImageUrl(product.image_url || '')
+    setProductImageFile(null)
     const categoryMatch = categories.find((c) => c.name === product.category_name)
     setSelectedCategory(categoryMatch ? categoryMatch.id : '')
     setEditingProductId(product.id)
+    setProductDialogOpen(true)
+  }
+
+  const openNewProductDialog = () => {
+    clearProductForm()
     setProductDialogOpen(true)
   }
 
@@ -327,6 +483,21 @@ export default function SettingsPage() {
       </div>
 
       <Tabs defaultValue="categories" className="gap-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs uppercase tracking-[0.2em] text-amber-700">Catalog</p>
+            <h2 className="text-xl font-semibold text-slate-900">Categories and Products</h2>
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={() => setCategoryDialogOpen(true)} className="gap-2">
+              <Tags className="h-4 w-4" /> Add Category
+            </Button>
+            <Button variant="outline" onClick={openNewProductDialog} className="gap-2">
+              <Package className="h-4 w-4" /> Add Product
+            </Button>
+          </div>
+        </div>
+
         <div className="overflow-x-auto">
           <TabsList variant="line" className="w-full justify-start gap-4 rounded-none border-b border-slate-200">
             <TabsTrigger value="categories">Categories</TabsTrigger>
@@ -335,352 +506,86 @@ export default function SettingsPage() {
         </div>
 
         <TabsContent value="categories" className="space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-amber-700">Catalog</p>
-              <h2 className="text-xl font-semibold text-slate-900">Categories and Products</h2>
-            </div>
-            <div className="flex gap-2">
-              <Button onClick={() => setCategoryDialogOpen(true)} className="gap-2">
-                <Tags className="h-4 w-4" /> Add Category
-              </Button>
-              <Button variant="outline" onClick={() => setProductDialogOpen(true)} className="gap-2">
-                <Package className="h-4 w-4" /> Add Product
-              </Button>
-            </div>
-          </div>
-
           <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
-            <Card>
-              <CardHeader className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                <CardTitle>Category List</CardTitle>
-                <span className="text-sm text-slate-500">{categories.length} total</span>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Category</TableHead>
-                      <TableHead className="text-right">Products</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {categoriesLoading ? (
-                      [...Array(4)].map((_, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell>
-                            <div className="h-3 w-32 animate-pulse rounded bg-slate-200" />
-                          </TableCell>
-                          <TableCell>
-                            <div className="ml-auto h-3 w-10 animate-pulse rounded bg-slate-200" />
-                          </TableCell>
-                          <TableCell>
-                            <div className="ml-auto h-3 w-10 animate-pulse rounded bg-slate-200" />
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    ) : categories.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={3} className="p-6 text-center text-slate-500">
-                          No categories found.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      <>
-                        {categoriesPager.paged.map((category) => (
-                          <TableRow key={category.id}>
-                            <TableCell className="font-medium text-slate-900">{category.name}</TableCell>
-                            <TableCell className="text-right tabular-nums text-slate-600">
-                              {productCounts.get(category.name) || 0}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <Button variant="ghost" onClick={() => handleEditCategory(category)} className="p-2">
-                                <Edit2 className="h-4 w-4 text-slate-600" />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                        {categories.length > categoriesPager.pageSize && (
-                          <tr>
-                            <td colSpan={3} className="p-3">
-                              <PaginationControls
-                                page={categoriesPager.page}
-                                setPage={categoriesPager.setPage}
-                                totalPages={categoriesPager.totalPages}
-                                fromRow={categoriesPager.fromRow}
-                                toRow={categoriesPager.toRow}
-                                totalCount={categoriesPager.totalCount}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </>
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+            <CategoryListCard
+              categories={categories}
+              categoriesLoading={categoriesLoading}
+              categoriesPager={categoriesPager}
+              productCounts={productCounts}
+              onEditCategory={handleEditCategory}
+            />
 
-            <Card>
-              <CardHeader className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                <CardTitle>Product List</CardTitle>
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                  <span className="text-sm text-slate-500">
-                    {filteredProducts.length} total
-                  </span>
-                  <Select
-                    value={selectedCategoryFilter}
-                    onValueChange={(value) => setSelectedCategoryFilter(value ?? '__all__')}
-                  >
-                    <SelectTrigger className="w-full sm:w-44">
-                      <span
-                        className={
-                          selectedCategoryFilter && selectedCategoryFilter !== '__all__'
-                            ? 'text-foreground'
-                            : 'text-muted-foreground'
-                        }
-                      >
-                        {selectedCategoryFilter === '__all__'
-                          ? 'Show by category'
-                          : categories.find((c) => c.id === selectedCategoryFilter)?.name || 'Unknown'}
-                      </span>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">Show by category</SelectItem>
-                      {categories.map((category) => (
-                        <SelectItem key={category.id} value={category.id}>
-                          {category.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                          <TableHead>Product</TableHead>
-                          <TableHead>Category</TableHead>
-                          <TableHead>Unit</TableHead>
-                          <TableHead className="text-right">Base Limit</TableHead>
-                          <TableHead className="text-right">Stock</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {productsLoading ? (
-                        [...Array(5)].map((_, idx) => (
-                          <TableRow key={idx}>
-                            <TableCell><div className="h-3 w-32 animate-pulse rounded bg-slate-200" /></TableCell>
-                            <TableCell><div className="h-3 w-24 animate-pulse rounded bg-slate-200" /></TableCell>
-                            <TableCell><div className="h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
-                              <TableCell><div className="ml-auto h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
-                              <TableCell><div className="ml-auto h-3 w-12 animate-pulse rounded bg-slate-200" /></TableCell>
-                              <TableCell><div className="ml-auto h-3 w-10 animate-pulse rounded bg-slate-200" /></TableCell>
-                          </TableRow>
-                        ))
-                      ) : products.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={6} className="p-6 text-center text-slate-500">
-                              No products found.
-                            </TableCell>
-                          </TableRow>
-                      ) : (
-                        <>
-                          {productsPager.paged.map((product) => (
-                            <TableRow key={product.id}>
-                              <TableCell className="font-medium text-slate-900">{product.name}</TableCell>
-                              <TableCell>{product.category_name || '-'}</TableCell>
-                              <TableCell>{product.unit}</TableCell>
-                              <TableCell className="text-right tabular-nums">{product.base_limit}</TableCell>
-                              <TableCell className="text-right tabular-nums text-slate-600">
-                                {product.current_stock}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <Button variant="ghost" onClick={() => handleEditProduct(product)} className="p-2">
-                                  <Edit2 className="h-4 w-4 text-slate-600" />
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                          {products.length > productsPager.pageSize && (
-                            <tr>
-                                <td colSpan={6} className="p-3">
-                                <PaginationControls
-                                  page={productsPager.page}
-                                  setPage={productsPager.setPage}
-                                  totalPages={productsPager.totalPages}
-                                  fromRow={productsPager.fromRow}
-                                  toRow={productsPager.toRow}
-                                  totalCount={productsPager.totalCount}
-                                />
-                              </td>
-                            </tr>
-                          )}
-                        </>
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </CardContent>
-            </Card>
+            <ProductListCard
+              categories={categories}
+              filteredProducts={filteredProducts}
+              productsLoading={productsLoading}
+              productsPager={productsPager}
+              selectedCategoryFilter={selectedCategoryFilter}
+              onSelectedCategoryFilterChange={setSelectedCategoryFilter}
+              onOpenImagePreview={openImagePreview}
+              onEditProduct={handleEditProduct}
+            />
           </div>
         </TabsContent>
 
         <TabsContent value="vendors">
-          <Card>
-            <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <CardTitle>Vendor List</CardTitle>
-              <Input
-                placeholder="Search vendors..."
-                value={vendorQuery}
-                onChange={(e) => setVendorQuery(e.target.value)}
-                className="md:w-64"
-              />
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Vendor</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Last Seen</TableHead>
-                      <TableHead className="text-right">Invoices</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {vendorLoading ? (
-                      [...Array(5)].map((_, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell><div className="h-3 w-32 animate-pulse rounded bg-slate-200" /></TableCell>
-                          <TableCell><div className="h-3 w-24 animate-pulse rounded bg-slate-200" /></TableCell>
-                          <TableCell><div className="h-3 w-24 animate-pulse rounded bg-slate-200" /></TableCell>
-                          <TableCell><div className="ml-auto h-3 w-10 animate-pulse rounded bg-slate-200" /></TableCell>
-                        </TableRow>
-                      ))
-                    ) : filteredVendors.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={4} className="p-6 text-center text-slate-500">
-                          No vendors found.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      <>
-                        {vendorsPager.paged.map((vendor) => (
-                          <TableRow key={`${vendor.name}-${vendor.phone}`}>
-                            <TableCell className="font-medium text-slate-900">{vendor.name}</TableCell>
-                            <TableCell>{vendor.phone || '-'}</TableCell>
-                            <TableCell>{formatDate(vendor.last_seen)}</TableCell>
-                            <TableCell className="text-right tabular-nums">{vendor.invoice_count}</TableCell>
-                          </TableRow>
-                        ))}
-                        {filteredVendors.length > vendorsPager.pageSize && (
-                          <tr>
-                            <td colSpan={4} className="p-3">
-                              <PaginationControls
-                                page={vendorsPager.page}
-                                setPage={vendorsPager.setPage}
-                                totalPages={vendorsPager.totalPages}
-                                fromRow={vendorsPager.fromRow}
-                                toRow={vendorsPager.toRow}
-                                totalCount={vendorsPager.totalCount}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+          <VendorListCard
+            vendorQuery={vendorQuery}
+            onVendorQueryChange={setVendorQuery}
+            filteredVendors={filteredVendors}
+            vendorsLoading={vendorLoading}
+            vendorsPager={vendorsPager}
+          />
         </TabsContent>
       </Tabs>
 
-      <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add Category</DialogTitle>
-            <DialogDescription>Create a new category for your product catalog.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Input
-              placeholder="Category name"
-              value={categoryName}
-              onChange={(e) => setCategoryName(e.target.value)}
-              autoFocus
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setCategoryDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleAddCategory}>Save Category</Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CategoryDialog
+        open={categoryDialogOpen}
+        onOpenChange={(open) => {
+          setCategoryDialogOpen(open)
+          if (!open) {
+            setEditingCategoryId(null)
+          }
+        }}
+        categoryName={categoryName}
+        onCategoryNameChange={setCategoryName}
+        isEditing={Boolean(editingCategoryId)}
+        onSave={handleAddCategory}
+      />
 
-      <Dialog open={productDialogOpen} onOpenChange={setProductDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add Product</DialogTitle>
-            <DialogDescription>Add a new ingredient or stock item and attach it to a category.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Input
-              placeholder="Product name"
-              value={productName}
-              onChange={(e) => setProductName(e.target.value)}
-              autoFocus
-            />
-            <Input
-              placeholder="Unit"
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Base stock limit"
-              value={baseLimit}
-              onChange={(e) => setBaseLimit(e.target.value)}
-            />
-            <Select
-              value={selectedCategory}
-              onValueChange={(value) => setSelectedCategory(value ?? '')}
-            >
-              <SelectTrigger className="w-full">
-                <span className={selectedCategory ? 'text-foreground' : 'text-muted-foreground'}>
-                  {selectedCategoryLabel}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                {categories.length === 0 ? (
-                  <SelectItem value="__no_categories" disabled>
-                    No categories available
-                  </SelectItem>
-                ) : (
-                  categories.map((category) => (
-                    <SelectItem key={category.id} value={category.id}>
-                      {category.name}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setProductDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleAddProduct}>Save Product</Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ProductDialog
+        open={productDialogOpen}
+        onOpenChange={(open) => {
+          setProductDialogOpen(open)
+          if (!open) {
+            clearProductForm()
+          }
+        }}
+        productName={productName}
+        onProductNameChange={setProductName}
+        unit={unit}
+        onUnitChange={setUnit}
+        baseLimit={baseLimit}
+        onBaseLimitChange={setBaseLimit}
+        categories={categories}
+        selectedCategory={selectedCategory}
+        onSelectedCategoryChange={setSelectedCategory}
+        selectedCategoryLabel={selectedCategoryLabel}
+        productImageFile={productImageFile}
+        productImageUrl={productImageUrl}
+        onProductImageChange={handleProductImageChange}
+        onOpenImagePreview={openImagePreview}
+        isEditing={Boolean(editingProductId)}
+        onSave={handleAddProduct}
+        onCancel={clearProductForm}
+      />
+
+      <ImagePreviewDialog
+        open={imagePreviewOpen}
+        onOpenChange={setImagePreviewOpen}
+        imagePreviewUrl={imagePreviewUrl}
+        imagePreviewLabel={imagePreviewLabel}
+      />
     </div>
   )
 }

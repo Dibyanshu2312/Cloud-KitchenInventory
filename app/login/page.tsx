@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Loader2, Mail, Lock, LogIn, CheckCircle2, Eye, EyeOff, XCircle } from 'lucide-react'
+import {loginUser} from '../services/auth.services'
+
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -42,44 +44,45 @@ export default function LoginPage() {
   }
 
   const handleLogin = async () => {
-    if (!isFormValid) {
-      setTouched({ email: true, password: true })
-      return toast.error('Please provide a valid email and password')
-    }
+  if (!isFormValid) {
+    setTouched({
+      email: true,
+      password: true,
+    })
 
-    setIsLoading(true)
-    const toastId = toast.loading('Signing you in...')
-
-    try {
-      // 1. Login
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      })
-
-      if (error) throw error
-
-      // 2. Get tenant
-      const { data: tenantRows, error: tenantError } = await supabase.rpc('get_my_tenant_ids')
-      
-      if (tenantError) throw tenantError
-
-      if (!tenantRows?.length) {
-        throw new Error('No kitchen found. Please verify your account or sign up.')
-      }
-
-      // 3. Set tenant
-      setTenant(tenantRows[0].tenant_id)
-
-      toast.success('Welcome back!', { id: toastId })
-      router.push('/dashboard')
-    } catch (error: any) {
-      toast.error(error.message || 'Login failed', { id: toastId })
-    } finally {
-      setIsLoading(false)
-    }
+    return toast.error(
+      'Please provide a valid email and password'
+    )
   }
 
+  setIsLoading(true)
+
+  const toastId =
+    toast.loading('Signing you in...')
+
+  try {
+    const result = await loginUser({
+      email,
+      password,
+    })
+
+    // set tenant
+    setTenant(result.tenantId)
+
+    toast.success('Welcome back!', {
+      id: toastId,
+    })
+
+    router.push('/dashboard')
+  } catch (error: any) {
+    toast.error(
+      error.message || 'Login failed',
+      { id: toastId }
+    )
+  } finally {
+    setIsLoading(false)
+  }
+}
   // Helper component for smooth error messages
   const ErrorMessage = ({ show, message }: { show: boolean; message: string }) => (
     <AnimatePresence>
