@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePagination, PaginationControls } from '@/components/ui/pagination'
 import { toast } from 'sonner'
-import { Info, XCircle, Package, Loader2 } from 'lucide-react'
+import { Info, XCircle, Package, Loader2, Pencil, Save} from 'lucide-react'
 
 type Dish = {
   dish_id: string
@@ -330,15 +330,15 @@ export default function PricingPage() {
                         {isEditing ? (
                           <div className="flex justify-center gap-1">
                             <Button size="icon" onClick={() => saveRow(d)} disabled={isSaving || loading}>
-                              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
+                              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                             </Button>
                             <Button variant="outline" size="icon" onClick={cancelEdit}>
-                              <XCircle className="h-4 w-4" />
+                              < XCircle className="h-4 w-4" />
                             </Button>
                           </div>
                         ) : (
                           <Button variant="outline" size="icon" onClick={() => startEdit(globalIndex)}>
-                            <Info className="h-4 w-4" />
+                            <Pencil className="h-4 w-4" />
                           </Button>
                         )}
                       </TableCell>

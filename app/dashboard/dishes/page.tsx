@@ -11,60 +11,25 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Save, Plus, Trash2, Copy, XCircle, Loader2, Package, PencilLine } from 'lucide-react'
 import { toast } from 'sonner'
+//types
+import type {  Product,
+  DishListRow,
+  DishOption,
+  DishRow,
+  RecipeIngredient,
+  Ingredient,
+  ChannelKey,
+  ChannelPrices,
+  ChannelActive,
+  ComboSelection, } from '@/app/features/dishes/types/dish.types'
 
-// ================= TYPES =================
-type Product = {
-  id: string
-  name: string
-  unit: string
-  unit_price: number
-}
+//components
+import DishTable from '@/app/features/dishes/components/DishTable'
+import PricingCard from '@/app/features/dishes/components/PricingCard'
+import DishModal from '@/app/features/dishes/components/DishModal'
 
-type ChannelKey = 'zomato' | 'swiggy' | 'direct'
 
-type Ingredient = {
-  product_id: string
-  qty: string
-  price: number
-  unit: string
-  product_name?: string
-}
 
-type DishOption = {
-  dish_id: string
-  dish_name: string
-}
-
-type DishRow = {
-  id: string
-  name: string
-}
-
-type DishListRow = {
-  dish_id: string
-  dish_name: string
-  cost: number
-  zomato: number | null
-  swiggy: number | null
-  direct: number | null
-  zomato_active?: boolean | null
-  swiggy_active?: boolean | null
-  direct_active?: boolean | null
-}
-
-type RecipeIngredient = {
-  product_id: string
-  product_name: string
-  unit: string
-  quantity_required: number
-  unit_price: number
-  ingredient_total: number
-}
-
-type ComboSelection = {
-  dish_id: string
-  quantity: string
-}
 
 export default function DishesPage() {
   const tenantId = useTenantStore((s) => s.tenantId)
@@ -698,65 +663,11 @@ export default function DishesPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
-        <Table className="w-full text-sm">
-          <TableHeader className="border-b bg-slate-50 text-left">
-            <TableRow>
-              <TableHead className="px-4 py-3 text-slate-500">Dish</TableHead>
-              <TableHead className="px-4 py-3 text-right text-slate-500">Cost</TableHead>
-              <TableHead className="px-4 py-3 text-slate-500">Channels</TableHead>
-              <TableHead className="px-4 py-3 text-right text-slate-500">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {listLoading ? (
-              [...Array(6)].map((_, idx) => (
-                <TableRow key={idx} className="border-b">
-                  <TableCell className="px-4 py-4"><div className="h-3 w-36 animate-pulse rounded bg-slate-200" /></TableCell>
-                  <TableCell className="px-4 py-4"><div className="ml-auto h-3 w-16 animate-pulse rounded bg-slate-200" /></TableCell>
-                  <TableCell className="px-4 py-4"><div className="h-3 w-48 animate-pulse rounded bg-slate-200" /></TableCell>
-                  <TableCell className="px-4 py-4"><div className="ml-auto h-7 w-8 animate-pulse rounded bg-slate-200" /></TableCell>
-                </TableRow>
-              ))
-            ) : filteredDishes.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                  No dishes found.
-                </TableCell>
-              </TableRow>
-            ) : (
-              filteredDishes.map((dish) => (
-                <TableRow key={dish.dish_id} className="border-b last:border-0">
-                  <TableCell className="px-4 py-4 font-medium text-slate-900">
-                    {dish.dish_name}
-                  </TableCell>
-                  <TableCell className="px-4 py-4 text-right font-mono text-slate-700">
-                    ₹ {dish.cost.toFixed(2)}
-                  </TableCell>
-                  <TableCell className="px-4 py-4">
-                    <div className="flex flex-wrap gap-2">
-                      <Badge className={dish.zomato_active ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'}>
-                        Zomato
-                      </Badge>
-                      <Badge className={dish.swiggy_active ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'}>
-                        Swiggy
-                      </Badge>
-                      <Badge className={dish.direct_active ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'}>
-                        Personal
-                      </Badge>
-                    </div>
-                  </TableCell>
-                  <TableCell className="px-4 py-4 text-right">
-                    <Button variant="ghost" size="icon" onClick={() => openEditModal(dish)}>
-                      <PencilLine className="w-4 h-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <DishTable
+  dishes={filteredDishes}
+  loading={listLoading}
+  onEdit={openEditModal}
+/>
 
       {dishModalOpen && (
         <div
@@ -973,84 +884,14 @@ export default function DishesPage() {
                     </CardContent>
                   </Card>
                 </div>
-
-                <div className="space-y-6">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Pricing</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                      <div className="p-4 bg-muted rounded-lg flex justify-between items-center">
-                        <span className="font-medium">Total Cost</span>
-                        <span className="text-xl font-bold font-mono">₹ {cost.toFixed(2)}</span>
-                      </div>
-
-                      <div className="space-y-4">
-                        {channelMap.map((ch) => {
-                          const profit = Number(prices[ch.key] || 0) - cost
-                          const isActive = channelActive[ch.key]
-                          return (
-                            <div key={ch.key} className="space-y-1.5">
-                              <div className="flex items-center justify-between">
-                                <Label>{ch.label}</Label>
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={isActive}
-                                    onClick={() =>
-                                      setChannelActive((prev) => ({
-                                        ...prev,
-                                        [ch.key]: !prev[ch.key],
-                                      }))
-                                    }
-                                    className={`relative inline-flex h-5 w-9 items-center rounded-full border transition ${
-                                      isActive
-                                        ? 'bg-emerald-500 border-emerald-500'
-                                        : 'bg-slate-200 border-slate-200'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                                        isActive ? 'translate-x-4' : 'translate-x-1'
-                                      }`}
-                                    />
-                                  </button>
-                                  <span
-                                    aria-hidden
-                                    className={`inline-block h-3 w-7 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`}
-                                  />
-                                </div>
-                              </div>
-
-                              {prices[ch.key] && (
-                                <span className={`text-xs font-medium ${profit >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                                  {profit >= 0 ? '+' : ''}₹ {profit.toFixed(2)} margin
-                                </span>
-                              )}
-
-                              <Input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                onKeyDown={(e) => {
-                                  if (e.key === '-' || e.key === 'e') e.preventDefault()
-                                }}
-                                placeholder="Selling price"
-                                value={prices[ch.key]}
-                                onChange={(e) => {
-                                  const val = e.target.value
-                                  if (Number(val) < 0) return
-                                  setPrices({ ...prices, [ch.key]: val })
-                                }}
-                              />
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
+{/* pricing card */}
+<PricingCard
+  cost={cost}
+  prices={prices}
+  channelActive={channelActive}
+  setPrices={setPrices}
+  setChannelActive={setChannelActive}
+/>
               </div>
             </div>
 
@@ -1067,7 +908,7 @@ export default function DishesPage() {
         </div>
       )}
 
-      {/* 🔥 COPY INGREDIENTS MODAL */}
+      {/*  COPY INGREDIENTS MODAL */}
       {showCopyModal && (
         <div 
           className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"

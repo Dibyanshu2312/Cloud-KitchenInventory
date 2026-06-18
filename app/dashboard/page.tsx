@@ -260,6 +260,7 @@ export default function DashboardHome() {
               return [] as OrderItemRow[]
             }
 
+
             return ((data || []) as OrderItemRow[]).map((item) => ({
               ...item,
               quantity: Number(item.quantity) || 0,
